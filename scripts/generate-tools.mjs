@@ -153,8 +153,9 @@ Pair with the Language Service and [prettier-plugin-sfmc](/tools/prettier-plugin
     slug: 'eslint-plugin-mcdev',
     title: 'eslint-plugin-mcdev',
     group: 'own',
-    platforms: ['engagement', 'next'],
-    summary: 'Runs mcdev metadata validations as ESLint diagnostics in the editor and CI.',
+    platforms: ['engagement'],
+    summary:
+      'Runs your own mcdev validation rules as a pull request check in GitHub, GitLab or Bitbucket, and in the editor.',
     body: `Bridges \`.mcdev-validations.js\` into ESLint so retrieve/deploy quality rules show up next to language linting.`,
     links: [
       { label: 'npm', url: 'https://www.npmjs.com/package/eslint-plugin-mcdev' },

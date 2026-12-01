@@ -42,9 +42,8 @@ Architect-oriented catalog of tooling. Every entry shows whether it targets **En
   <div class="tool-card-title">eslint-plugin-mcdev</div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
-    <span class="platform-badge platform-badge--next">Next</span>
   </div>
-  <div class="tool-card-desc">Runs mcdev metadata validations as ESLint diagnostics in the editor and CI.</div>
+  <div class="tool-card-desc">Runs your own mcdev validation rules as a pull request check in GitHub, GitLab or Bitbucket, and in the editor.</div>
 </a>
 </div>
 

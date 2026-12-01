@@ -685,6 +685,8 @@
       url: /tools/mcdev/
     - title: SFMC DevTools Pipeline Builder
       url: /tools/mcdev-pipeline-builder/
+    - title: SFMC DevTools rules in pull requests
+      url: /tools/eslint-plugin-mcdev/
     - title: SFMC Data Loader (VSCode)
       url: /tools/vscode-sfmc-dataloader/
     - title: '— MCN Highlights —'
