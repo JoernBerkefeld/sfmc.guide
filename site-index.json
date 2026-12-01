@@ -1526,11 +1526,11 @@
     "description": "Legacy SSJS ESLint config — superseded by eslint-plugin-sfmc."
   },
   {
-    "name": "eslint-plugin-mcdev",
+    "name": "eslint-plugin-mcdev: project rules as a pull request check",
     "url": "/tools/eslint-plugin-mcdev/",
     "section": "Tools",
     "type": "page",
-    "description": "Runs mcdev metadata validations as ESLint diagnostics in the editor and CI."
+    "description": "Run your own mcdev validation rules on every pull request in GitHub, GitLab or Bitbucket, with 20+ rule ideas for journeys, data extensions, content and business units."
   },
   {
     "name": "eslint-plugin-mso-email",
