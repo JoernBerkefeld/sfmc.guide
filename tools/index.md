@@ -117,7 +117,7 @@ Architect-oriented catalog of tooling. Every entry shows whether it targets **En
     <span class="platform-badge platform-badge--engagement">Engagement</span>
     <span class="platform-badge platform-badge--next">Next</span>
   </div>
-  <div class="tool-card-desc">Chrome extension for Marketing Cloud itself — AMPscript and SSJS help in its code editors, readable keys, and a list of transactional SMS, push and OTT messages.</div>
+  <div class="tool-card-desc">Chrome extension with quiet fixes inside Marketing Cloud's own screens — search records on any field, delete in Mobile Studio, links to send to a coworker, and help with AMPscript, SSJS and Handlebars in its code editors.</div>
 </a>
 <a class="tool-card" href="/tools/mcp-server-sfmc/">
   <div class="tool-card-title">MCP Server for SFMC</div>
