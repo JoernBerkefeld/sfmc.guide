@@ -39,6 +39,8 @@ Journey Builder history knows two outcomes for an email activity that matter her
 
 Everything on this page that is built on journey history finds the first group only. For the second group use [Extract Not Sent](#extract-not-sent).
 
+The SOAP object `NotSentEvent` looks like a shortcut for the first group, but it is not one. In our test a journey email failed for two contacts with an invalid address. `SentEvent` for the same email listed the two contacts that got the email; `NotSentEvent` returned no row, neither for the email nor for the two contact keys (tested with WSProxy on 2 December 2026). Whether it lists held or unsubscribed contacts is not tested.
+
 ## Journey Builder UI
 
 ### Contact details of an email activity
@@ -210,7 +212,7 @@ Limits:
 
 The tool is one login-protected CloudPage. You pick a running journey, optionally one email activity, and a date range. It then:
 
-1. reads the failed email sends from the journey history, day by day,
+1. reads the failed email sends from the journey history, in a few requests,
 2. reads the rows of these contacts from the entry-source data extension,
 3. shows one line per failed send: subscriber key, email activity, time, reason, and the entry row next to it.
 

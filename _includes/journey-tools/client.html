@@ -165,9 +165,31 @@
         var root = document.documentElement;
         var csrf = root.getAttribute('data-jt-csrf');
         var endpoint = location.pathname;
+        var fresh = false; // true after "Reload journey list": skip the server-side cache
 
-        /* Calls one server action on this same page; resolves with its data. */
-        function call(action, payload) {
+        /* Calls one server action on this same page; resolves with its data.
+           429 = Marketing Cloud asks for fewer requests: wait as long as it says (without a wait
+           time, a little longer with each attempt) and try again, up to five times. */
+        function call(action, payload, attempt) {
+            attempt = attempt || 0;
+            return callOnce(action, payload).catch(function (e) {
+                var limited = /status 429 \(retry after (\d+) s\)/.exec(e.message);
+                if (!limited || attempt >= 5) {
+                    throw e;
+                }
+                var seconds = Number(limited[1]) || 3 * (attempt + 1);
+                return new Promise(function (resolve) {
+                    setTimeout(resolve, seconds * 1000);
+                }).then(function () {
+                    return call(action, payload, attempt + 1);
+                });
+            });
+        }
+
+        function callOnce(action, payload) {
+            if (fresh && (action === 'journeys' || action === 'journey')) {
+                payload = Object.assign({ fresh: true }, payload);
+            }
             var body =
                 'action=' +
                 encodeURIComponent(action) +
@@ -269,8 +291,7 @@
 
         /* History between two times (ms). A request that gets no answer (too many rows for one
            request) is read again in two halves, down to one hour. */
-        function historyRange(payload, from, to, attempt) {
-            attempt = attempt || 0;
+        function historyRange(payload, from, to) {
             var p = {};
             Object.keys(payload).forEach(function (name) {
                 p[name] = payload[name];
@@ -278,14 +299,6 @@
             p.start = new Date(from).toISOString();
             p.end = new Date(to).toISOString();
             return history(p).catch(function (e) {
-                // 429 = Marketing Cloud asks for fewer requests: wait and try again, a little longer each time
-                if (/status 429/.test(e.message) && attempt < 5) {
-                    return new Promise(function (resolve) {
-                        setTimeout(resolve, 3000 * (attempt + 1));
-                    }).then(function () {
-                        return historyRange(payload, from, to, attempt + 1);
-                    });
-                }
                 if (e.fatal || !e.noAnswer || to - from <= 3600000) {
                     throw e;
                 }
@@ -298,24 +311,64 @@
             });
         }
 
-        /* History of the last `days` days, one day per request, newest days first.
-           onSlice(rows, daysDone, daysTotal) runs after every day; shouldStop() ends the run early. */
-        function historyDays(payload, days, onSlice, shouldStop) {
-            var end = Date.now();
-            var slices = [];
-            for (var d = 0; d < days; d++) {
-                slices.push({ from: end - (d + 1) * 86400000, to: end - d * 86400000 });
-            }
-            var done = 0;
-            return pool(slices, 2, function (slice) {
-                if (shouldStop && shouldStop()) {
+        /* One request should return about this many rows: it then takes a few seconds and stays
+           far below the 30 seconds a CloudPage request may run (about 1.3 ms per row, measured). */
+        var HISTORY_ROWS_PER_REQUEST = 4000;
+        var DAY_MS = 86400000;
+
+        /* History between two times, newest first, one request after the other. The first request
+           covers one day. Every later one covers as many days as the rows found so far suggest,
+           at most four times the window before, so a quiet journey needs a handful of requests and
+           a busy one stays within the limit. onSlice(rows, daysDone, daysTotal) runs after every
+           request; shouldStop() ends the run early. */
+        function historySpan(payload, from, to, onSlice, shouldStop) {
+            var cursor = to;
+            var windowMs = DAY_MS;
+            var daysTotal = Math.max(1, Math.round((to - from) / DAY_MS));
+            function next() {
+                if (cursor <= from || (shouldStop && shouldStop())) {
                     return Promise.resolve();
                 }
-                return historyRange(payload, slice.from, slice.to).then(function (rows) {
-                    done++;
-                    onSlice(rows, done, slices.length);
+                var start = Math.max(from, cursor - windowMs);
+                return historyRange(payload, start, cursor).then(function (rows) {
+                    var rowsPerMs = rows.length / (cursor - start);
+                    var wanted = rowsPerMs > 0 ? HISTORY_ROWS_PER_REQUEST / rowsPerMs : Infinity;
+                    windowMs = Math.max(3600000, Math.min(wanted, windowMs * 4));
+                    cursor = start;
+                    onSlice(rows, Math.min(daysTotal, Math.round((to - cursor) / DAY_MS)), daysTotal);
+                    return next();
                 });
+            }
+            return next();
+        }
+
+        /* History of the last `days` days. */
+        function historyDays(payload, days, onSlice, shouldStop) {
+            var end = Date.now();
+            return historySpan(payload, end - days * DAY_MS, end, onSlice, shouldStop);
+        }
+
+        /* The state of a page (journey, filter, dates ...) is kept in the part of the URL after "#",
+           so the address bar always holds a link to what is on screen. That part of a URL is not
+           sent to the server, so a contact key or email address in it does not reach any log. */
+        function readState() {
+            var out = {};
+            new URLSearchParams(location.hash.replace(/^#/, '')).forEach(function (value, name) {
+                out[name] = value;
             });
+            return out;
+        }
+
+        function writeState(state) {
+            var params = new URLSearchParams();
+            Object.keys(state).forEach(function (name) {
+                if (state[name]) {
+                    params.set(name, state[name]);
+                }
+            });
+            var text = params.toString();
+            // window.history: "history" alone is the helper function of this script
+            window.history.replaceState(null, '', location.pathname + location.search + (text ? '#' + text : ''));
         }
 
         function isoDaysAgo(days) {
@@ -408,7 +461,10 @@
             URL.revokeObjectURL(a.href);
         }
 
-        function fillJourneys(select, statusEl) {
+        function fillJourneys(select, statusEl, reload) {
+            if (reload) {
+                fresh = true;
+            }
             status(statusEl, 'Loading journeys ...');
             return allJourneys(function (done, total) {
                 status(statusEl, 'Loading journeys ... ' + done + ' of ' + total);
@@ -433,6 +489,9 @@
             history: history,
             historyRange: historyRange,
             historyDays: historyDays,
+            historySpan: historySpan,
+            readState: readState,
+            writeState: writeState,
             isoDaysAgo: isoDaysAgo,
             busy: busy,
             guard: guard,

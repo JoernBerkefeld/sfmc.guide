@@ -28,6 +28,7 @@
                     <label>Running journey <select id="journeySelect" required></select></label>
                     <label>Filter loaded rows <input id="rowFilter" type="search" placeholder="key, email or name" /></label>
                     <button class="jt-go" type="submit">Show contacts</button>
+                    <button class="jt-plain" type="button" id="reloadJourneys" title="The journey list is kept for a few minutes. Reload it after a journey was published or stopped.">Reload journey list</button>
                     <button class="jt-plain" type="button" id="stopJourney" hidden>Stop loading</button>
                     <button class="jt-plain" type="button" id="exportJourney" hidden>Download CSV</button>
                 </form>
@@ -108,7 +109,8 @@
                 }
 
                 function reset() {
-                    view = { rows: [], columns: [], page: 0, filter: $('rowFilter').value.trim(), history: null };
+                    // the row filter belongs to the journey tab only
+                    view = { rows: [], columns: [], page: 0, filter: $('panelJourney').hidden ? '' : $('rowFilter').value.trim(), history: null };
                     $('result').hidden = true;
                     $('pager').hidden = true;
                     $('exportJourney').hidden = true;
@@ -123,6 +125,12 @@
                     $('panelContact').hidden = journeyTab;
                     reset();
                     JT.status(statusEl, '');
+                    JT.writeState({ view: journeyTab ? '' : 'contact' });
+                }
+
+                /* Puts what is on screen into the URL, so the link can be shared. */
+                function linkJourney() {
+                    JT.writeState({ journey: $('journeySelect').value, filter: $('rowFilter').value.trim() });
                 }
 
                 /* Per group: the entry events (history rows of the entry source) and the latest row. */
@@ -212,6 +220,7 @@
                     if (!journey) {
                         throw new Error('The journey list is not loaded yet.');
                     }
+                    linkJourney();
                     JT.status(statusEl, 'Reading journey ...');
                     var detail = await JT.call('journey', { key: journey.key, version: journey.version, withVersions: true });
                     var problem = entryProblem(detail);
@@ -350,6 +359,7 @@
                     }
                     var term = $('contactTerm').value.trim();
                     var by = $('contactBy').value;
+                    JT.writeState({ view: 'contact', q: term, by: by === 'auto' ? '' : by });
                     if (by === 'auto') {
                         by = term.indexOf('@') > 0 ? 'email' : 'key';
                     }
@@ -455,6 +465,15 @@
                 $('formContact').addEventListener('submit', JT.guard(statusEl, runContact));
                 $('exportJourney').addEventListener('click', JT.guard(statusEl, exportView));
                 $('exportContact').addEventListener('click', JT.guard(statusEl, exportView));
+                $('reloadJourneys').addEventListener(
+                    'click',
+                    JT.guard(statusEl, function () {
+                        details = {};
+                        return JT.fillJourneys($('journeySelect'), statusEl, true).then(function (list) {
+                            journeys = list;
+                        });
+                    })
+                );
                 $('stopJourney').addEventListener('click', function () {
                     stopRequested = true;
                 });
@@ -463,6 +482,7 @@
                     view.page = 0;
                     if (view.columns.length) {
                         render();
+                        linkJourney();
                     }
                 });
                 $('prevPage').addEventListener('click', function () {
@@ -478,13 +498,41 @@
                 JT.fillJourneys($('journeySelect'), statusEl)
                     .then(function (list) {
                         journeys = list;
+                        return true;
                     })
                     .catch(function (e) {
                         JT.status(statusEl, e.message, true);
+                        return false;
                     })
-                    .then(function () {
+                    .then(function (loaded) {
                         JT.busy(false);
+                        if (loaded) {
+                            openLink();
+                        }
                     });
+
+                /* A link with a state after "#" opens that view and runs its search. */
+                function openLink() {
+                    var state = JT.readState();
+                    if (state.view === 'contact') {
+                        selectTab(false);
+                        $('contactTerm').value = state.q || '';
+                        if (state.by === 'email' || state.by === 'key') {
+                            $('contactBy').value = state.by;
+                        }
+                        if (state.q) {
+                            $('formContact').requestSubmit();
+                        }
+                    } else if (state.journey) {
+                        if (!journeyByKey(state.journey)) {
+                            JT.status(statusEl, 'The journey of this link is not running any more.', true);
+                            return;
+                        }
+                        $('journeySelect').value = state.journey;
+                        $('rowFilter').value = state.filter || '';
+                        $('formJourney').requestSubmit();
+                    }
+                }
             })();
         %%=Concat("<", "/script>")=%%
     </body>

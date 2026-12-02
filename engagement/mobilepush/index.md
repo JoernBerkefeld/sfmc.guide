@@ -129,6 +129,8 @@ What it shows:
 
 The search matches exact values only. The page cannot list or browse contacts.
 
+After a search, the address bar holds a link to it: the search term is added after `#`. Send that link to a colleague and the search runs for them as soon as they have entered the password. The password is never part of the link, and the part after `#` is not sent to the server.
+
 ### Set it up
 
 1. **Create an installed package** in *Setup > Apps > Installed Packages* of the development business unit. Add an *API Integration* component of type *Server-to-Server*.
@@ -415,7 +417,26 @@ function renderPage(content) {
         + '<meta name="viewport" content="width=device-width, initial-scale=1"><title>MobilePush registration check</title>'
         + '<style>body{font-family:sans-serif;margin:2rem;max-width:90rem}table{border-collapse:collapse;margin:1rem 0}th,td{border:1px solid #ccc;padding:.3rem .5rem;text-align:left;font-size:.85rem}'
         + '.note{padding:.6rem .8rem;border-left:4px solid #888;background:#f4f4f4;max-width:60rem}p,td,th,li,label{white-space:normal;overflow-wrap:anywhere}.ok{border-color:#2e844a}.warn{border-color:#dd7a01}.error{border-color:#ba0517}.small{font-size:.8rem;color:#555}input{padding:.3rem}</style></head>'
-        + '<body><h1>MobilePush registration check</h1>' + content + '</body></html>';
+        + '<body><h1>MobilePush registration check</h1>' + content + renderLinkScript() + '</body></html>';
+}
+
+// Browser script: keeps the search term in the URL after "#", so the link to a search can be shared.
+// That part of a URL is not sent to the server. The password is never part of the link.
+// The tag names are split so that this server script does not end at the closing tag.
+function renderLinkScript() {
+    return '<scr' + 'ipt>(function(){'
+        + 'var form=document.forms[0];if(!form){return;}'
+        + 'var match=/[#&]q=([^&]*)/.exec(location.hash);'
+        + 'var linked=match?decodeURIComponent(match[1]):"";'
+        + 'var field=form.elements.q;'
+        + 'if(field){'
+        // search form: the URL follows what was searched
+        + 'history.replaceState(null,"",location.pathname+location.search+(field.value?"#q="+encodeURIComponent(field.value):""));'
+        + '}else if(linked){'
+        // password form: carry the search of the link along, so it runs right after the password
+        + 'var hidden=document.createElement("input");hidden.type="hidden";hidden.name="q";hidden.value=linked;form.appendChild(hidden);'
+        + '}'
+        + '})();</scr' + 'ipt>';
 }
 </script>
 ```

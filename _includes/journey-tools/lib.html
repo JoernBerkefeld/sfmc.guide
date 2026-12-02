@@ -24,6 +24,11 @@
         webClientSecret: '__JT_WEB_CLIENT_SECRET__',
         sessionDe: 'JourneyTools_Session',
         sessionHours: 8,
+        /* optional: journeys change rarely, so their list and details are kept here for a while
+           instead of being read over REST on every page load. Without this data extension the
+           tools work the same, just with more REST calls. */
+        cacheDe: 'JourneyTools_Cache',
+        cacheMinutes: 15,
         maxVersions: 10
     };
     var jtAuthBase = 'https://' + jtCfg.subdomain + '.auth.marketingcloudapis.com';
@@ -58,7 +63,26 @@
             req.postData = body;
         }
         var resp = req.send();
-        return { status: Number(resp.statusCode), text: String(resp.content) };
+        var out = { status: Number(resp.statusCode), text: String(resp.content), retryAfter: 0 };
+        if (out.status == 429) {
+            /* response headers can only be read by enumerating them; each key reads "[Name, Value]" */
+            for (var k in resp.headers) {
+                var pair = String(k);
+                if (pair.toLowerCase().indexOf('[retry-after,') == 0) {
+                    out.retryAfter = Number(pair.substring(pair.indexOf(',') + 1).replace(']', '')) || 0;
+                }
+            }
+        }
+        return out;
+    }
+
+    /* Error text of a failed REST call; a 429 carries the wait time Marketing Cloud asked for. */
+    function jtFail(what, res) {
+        var text = what + ' failed with status ' + res.status;
+        if (res.status == 429) {
+            text += ' (retry after ' + (res.retryAfter || 0) + ' s)';
+        }
+        return new Error(text);
     }
 
     function jtRest(session, method, path, bodyObject, headerName, headerValue) {
@@ -274,10 +298,59 @@
             return { ok: false, error: 'Login failed: user details could not be read.' };
         }
         if (jtStr(parsed.organization.member_id) !== jtCfg.mid) {
-            return { ok: false, error: 'Login failed: your user has no access to this business unit.' };
+            return { ok: false, error: 'Login failed: Marketing Cloud gave no access to the business unit of this page (MID ' + jtCfg.mid + ').' };
         }
         jtSessionCreate('web', webToken, jtStr(parsed.user.name));
         return { redirect: pageUrl };
+    }
+
+    /* ---------- cache (optional data extension) ---------- */
+
+    /* A value is stored as JSON, cut into pieces that fit a text field of 4000 characters.
+       Row "<name>#n" holds the number of pieces, rows "<name>#0", "<name>#1", ... the pieces. */
+    var jtCachePiece = 3500;
+
+    function jtCacheGet(name) {
+        try {
+            var head = Platform.Function.LookupRows(jtCfg.cacheDe, 'cacheKey', name + '#n');
+            if (!head || head.length < 1 || Number(jtStr(head[0].expires)) < jtNow()) {
+                return null;
+            }
+            var pieces = Number(jtStr(head[0].payload));
+            var text = '';
+            for (var i = 0; i < pieces; i++) {
+                var row = Platform.Function.LookupRows(jtCfg.cacheDe, 'cacheKey', name + '#' + i);
+                if (!row || row.length < 1) {
+                    return null;
+                }
+                text += jtStr(row[0].payload);
+            }
+            return Platform.Function.ParseJSON(text + '');
+        } catch (cacheError) {
+            /* no cache data extension: read live */
+            return null;
+        }
+    }
+
+    function jtCacheSet(name, value) {
+        try {
+            var text = Platform.Function.Stringify(value);
+            var expires = '' + (jtNow() + jtCfg.cacheMinutes * 60000);
+            var pieces = 0;
+            for (var at = 0; at < text.length; at += jtCachePiece) {
+                Platform.Function.UpsertData(
+                    jtCfg.cacheDe,
+                    ['cacheKey'],
+                    [name + '#' + pieces],
+                    ['payload', 'expires'],
+                    [text.substring(at, at + jtCachePiece), expires]
+                );
+                pieces++;
+            }
+            Platform.Function.UpsertData(jtCfg.cacheDe, ['cacheKey'], [name + '#n'], ['payload', 'expires'], ['' + pieces, expires]);
+        } catch (cacheError) {
+            /* no cache data extension: nothing to store */
+        }
     }
 
     /* ---------- data helpers ---------- */
@@ -439,13 +512,17 @@
     /* One page of running journeys. */
     function jtActionJourneys(session, p) {
         var page = Number(p.page) || 1;
+        var cached = p.fresh ? null : jtCacheGet('journeys:' + page);
+        if (cached) {
+            return cached;
+        }
         var res = jtRest(
             session,
             'GET',
             '/interaction/v1/interactions?status=Published&mostRecentVersionOnly=false&$pageSize=50&$page=' + page
         );
         if (res.status != 200 || !res.data) {
-            throw new Error('Journey list failed with status ' + res.status);
+            throw jtFail('Journey list', res);
         }
         var items = res.data.items || [];
         var out = [];
@@ -458,16 +535,32 @@
                 type: jtStr(items[i].definitionType)
             });
         }
-        return { page: page, count: Number(res.data.count), items: out };
+        var result = { page: page, count: Number(res.data.count), items: out };
+        jtCacheSet('journeys:' + page, result);
+        return result;
     }
 
     /* One journey: email activities, entry source and its data extension, version ids. */
     function jtActionJourney(session, p) {
+        var cacheName = 'journey:' + jtStr(p.key) + ':' + Number(p.version) + ':' + (p.withVersions ? 1 : 0);
+        var out = p.fresh ? null : jtCacheGet(cacheName);
+        if (!out) {
+            out = jtReadJourney(session, p);
+            jtCacheSet(cacheName, out);
+        }
+        /* the signature belongs to this session, so it is never part of the cached value */
+        if (out.entry && out.entry.de) {
+            out.entry.de.sig = jtSign(session, out.entry.de.key);
+        }
+        return out;
+    }
+
+    function jtReadJourney(session, p) {
         var path = '/interaction/v1/interactions/key:' + encodeURIComponent(jtStr(p.key));
         /* read the running version: the newest version of a journey can be a draft */
         var res = jtRest(session, 'GET', path + '?extras=activities&versionNumber=' + Number(p.version));
         if (res.status != 200 || !res.data) {
-            throw new Error('Journey read failed with status ' + res.status);
+            throw jtFail('Journey read', res);
         }
         var j = res.data;
         var out = {
@@ -508,9 +601,6 @@
                 };
                 if (ev.data.dataExtensionId) {
                     out.entry.de = jtDeMeta(jtStr(ev.data.dataExtensionId));
-                    if (out.entry.de) {
-                        out.entry.de.sig = jtSign(session, out.entry.de.key);
-                    }
                 }
             }
         }
@@ -588,6 +678,9 @@
             'true'
         );
         if (res.status != 200) {
+            if (res.status == 429) {
+                throw jtFail('Journey history', res);
+            }
             throw new Error('Journey history failed with status ' + res.status + ': ' + res.text.substring(0, 300));
         }
         var table = jtCsv(res.text);

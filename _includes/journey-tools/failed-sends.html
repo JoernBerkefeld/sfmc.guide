@@ -24,6 +24,7 @@
                 <label>From <input id="fromDate" type="date" required /></label>
                 <label>To <input id="toDate" type="date" required /></label>
                 <button class="jt-go" type="submit">Find failed sends</button>
+                <button class="jt-plain" type="button" id="reloadJourneys" title="The journey list is kept for a few minutes. Reload it after a journey was published or stopped.">Reload journey list</button>
                 <button class="jt-plain" type="button" id="exportRows" hidden>Download entry rows for resend (CSV)</button>
                 <button class="jt-plain" type="button" id="exportAll" hidden>Download list with reasons (CSV)</button>
             </form>
@@ -100,36 +101,37 @@
                     if (!detail) {
                         throw new Error('The journey list is not loaded yet.');
                     }
-                    // local calendar days; a day is not always 24 hours long (daylight saving time)
-                    var days = [];
-                    var day = new Date($('fromDate').value + 'T00:00:00');
+                    // local calendar days: from the start of the first day to the end of the last one
+                    var first = new Date($('fromDate').value + 'T00:00:00');
                     var last = new Date($('toDate').value + 'T00:00:00');
-                    if (!(day <= last)) {
+                    if (!(first <= last)) {
                         throw new Error('The "From" date must not be after the "To" date.');
                     }
-                    while (day <= last) {
-                        var next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
-                        days.push({ start: day, end: next });
-                        day = next;
-                    }
+                    var rangeEnd = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1);
                     var activity = $('activitySelect').value;
+                    // the URL now describes this search, so the link can be shared
+                    JT.writeState({ journey: detail.key, activity: activity, from: $('fromDate').value, to: $('toDate').value });
 
-                    // 1. failed email sends from journey history, one day per request
+                    // 1. failed email sends from journey history
                     var failed = [];
-                    for (var d = 0; d < days.length; d++) {
-                        JT.status(statusEl, 'Reading journey history for ' + dateValue(days[d].start.getTime()) + ' ... ' + failed.length + ' failed sends so far');
-                        var slice = await JT.historyRange({
+                    await JT.historySpan(
+                        {
                             definitionIds: detail.versionIds,
                             activityTypes: ['emailv2'],
                             statuses: ['Failed'],
                             columns: 'TransactionTime,ContactKey,Status,ActivityName,Result.Messages',
-                        }, days[d].start.getTime(), days[d].end.getTime());
-                        slice.forEach(function (h) {
-                            if (!activity || h.ActivityName === activity) {
-                                failed.push(h);
-                            }
-                        });
-                    }
+                        },
+                        first.getTime(),
+                        Math.min(rangeEnd.getTime(), Date.now()),
+                        function (slice, done, total) {
+                            slice.forEach(function (h) {
+                                if (!activity || h.ActivityName === activity) {
+                                    failed.push(h);
+                                }
+                            });
+                            JT.status(statusEl, 'Reading journey history ... ' + done + ' of ' + total + ' days, ' + failed.length + ' failed sends so far');
+                        }
+                    );
 
                     // 2. the rows of these contacts in the entry data extension
                     var de = detail.entry && detail.entry.de;
@@ -216,6 +218,15 @@
                 }
 
                 $('journeySelect').addEventListener('change', JT.guard(statusEl, loadJourney));
+                $('reloadJourneys').addEventListener(
+                    'click',
+                    JT.guard(statusEl, function () {
+                        return JT.fillJourneys($('journeySelect'), statusEl, true).then(function (list) {
+                            journeys = list;
+                            return loadJourney();
+                        });
+                    })
+                );
                 $('form').addEventListener('submit', JT.guard(statusEl, run));
                 $('exportRows').addEventListener('click', function () {
                     JT.download('journey-resend-rows.csv', view.entryColumns, view.entryRows);
@@ -232,17 +243,56 @@
                 $('toDate').max = $('toDate').value;
                 $('fromDate').max = $('toDate').value;
 
+                /* A link with a state after "#" selects that journey, activity and dates and runs the search. */
+                var linked = JT.readState();
+                var runLink = false;
+
+                function linkedDate(value, fallback) {
+                    // a date outside of the 30 days of history falls back to the nearest allowed day
+                    if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) {
+                        return fallback;
+                    }
+                    if (value < $('fromDate').min) {
+                        return $('fromDate').min;
+                    }
+                    return value > $('toDate').max ? $('toDate').max : value;
+                }
+
                 JT.busy(true);
                 JT.fillJourneys($('journeySelect'), statusEl)
                     .then(function (list) {
                         journeys = list;
+                        if (linked.journey) {
+                            var known = list.some(function (j) {
+                                return j.key === linked.journey;
+                            });
+                            if (!known) {
+                                throw new Error('The journey of this link is not running any more.');
+                            }
+                            $('journeySelect').value = linked.journey;
+                            runLink = true;
+                        }
                         return loadJourney();
                     })
+                    .then(function () {
+                        if (runLink) {
+                            $('fromDate').value = linkedDate(linked.from, $('fromDate').value);
+                            $('toDate').value = linkedDate(linked.to, $('toDate').value);
+                            var wanted = Array.prototype.some.call($('activitySelect').options, function (o) {
+                                return o.value === linked.activity;
+                            });
+                            $('activitySelect').value = wanted ? linked.activity : '';
+                        }
+                    })
                     .catch(function (e) {
+                        runLink = false;
                         JT.status(statusEl, e.message, true);
                     })
                     .then(function () {
                         JT.busy(false);
+                        if (runLink) {
+                            $('form').requestSubmit();
+                        }
                     });
             })();
         %%=Concat("<", "/script>")=%%

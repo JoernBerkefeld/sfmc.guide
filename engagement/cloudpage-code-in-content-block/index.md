@@ -132,6 +132,13 @@ A MID, a subdomain or a client secret should not be written into the file you co
 2. Let a small build script copy the file into the `deploy/` folder and replace the placeholders. It reads secrets from a file that Git ignores.
 3. Deploy the result. mcdev's `deploy/` folder is usually ignored by Git as well, so the filled-in file never reaches the repository.
 
+### Protecting the page
+
+A published CloudPage is public. If it shows data, protect it in its code:
+
+- **Marketing Cloud login (Web App).** For people who have a Marketing Cloud user. You choose per business unit which users may open the page, and you can take access away from one person. See [Who can open the tool](/engagement/journey-contacts/#who-can-open-the-tool).
+- **A shared password.** For people without a Marketing Cloud user. Everyone who knows the password gets in, and you cannot take it away from one person. See the check page on [MobilePush setup](/engagement/mobilepush/).
+
 ### Not tested
 
 - What a visitor sees when the block is missing or its key is misspelled.

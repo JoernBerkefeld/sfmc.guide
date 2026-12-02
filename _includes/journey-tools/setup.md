@@ -16,16 +16,60 @@
 - **The page answers its own requests.** The browser sends a `POST` with a form field `action` to the same URL. The page then returns JSON between two markers instead of HTML. Nothing reloads.
 - **Small units of work.** A CloudPage request has to finish within about 30 seconds. So each request does one thing: one page of journeys, one journey, one batch of rows, one slice of history. The loops run in the browser.
 - **Data access.** Data extension rows are read with WSProxy (`DataExtensionObject`). Journeys, event definitions and journey history are read over REST.
-- **History one day at a time.** Thirty days of history of a busy journey do not fit into one request, so the browser asks for one day per request. When Marketing Cloud answers with HTTP 429 (too many requests), it waits and tries again.
+- **History in windows that fit.** Thirty days of history of a busy journey do not fit into one request. The browser reads the newest day first and then sizes each further request by the rows it has seen: a quiet journey needs four or five requests for 30 days, a busy one more. When Marketing Cloud answers with HTTP 429 (too many requests), the tool waits as long as the answer says and tries again.
+- **Journeys are kept for 15 minutes.** The journey list and the details of each journey are stored in a small data extension and read from there, so most page loads make no REST call for them. **Reload journey list** reads them fresh. This data extension is optional: without it the tool works the same, with more REST calls.
 - **Only the first batch of a large data extension.** A read returns up to 2,500 rows. In our tests Marketing Cloud refused to continue such a read in a second page request, so rows beyond the first batch are fetched by contact key instead, for the contacts found in the journey history.
 - **Login.** An Installed Package with an API Integration of type Web App. The page sends a visitor without a session to `/v2/authorize`, exchanges the returned code at `/v2/token` and reads the user name from `/v2/userinfo` (OAuth authorization code flow).
 - **Session.** The access token never reaches the browser. It is stored in a data extension row. The browser only gets a session cookie (`jt_sid`, valid for eight hours) and a CSRF token that every request must send back.
 - **Only data extensions of journeys.** The request that reads rows accepts a data extension only together with a signature the server handed out when it read the journey. A logged-in user cannot point the tool at any other data extension.
+- **Links you can share.** The tool writes what is on screen (journey, filter, search term, dates) into the address bar, in the part after `#`. Copy the address and send it: the link opens the same view and runs the search again. The receiver still has to log in. That part of an address is never sent to a server, so a contact key or email address in it does not end up in a log.
 - **No browser `<script>` tag in the blocks.** Content Builder removes a browser `<script>` element from blocks on save (see [Where AMPscript, SSJS and JavaScript can be saved](/engagement/code-persistence/)). The blocks therefore let AMPscript write the tags when the page is rendered: `%%=Concat("<", "script>")=%%`.
 
 Protecting a CloudPage with a Web App login is not our idea. The approach comes from two public articles: [Securing Marketing Cloud apps hosted on CloudPages](https://sfmarketing.cloud/2021/08/09/securing-marketing-cloud-apps-hosted-on-cloudpages/) by Zuzanna Jarczynska on sfmarketing.cloud and [Solve with Cloud Page Apps](https://mateuszdabrowski.pl/docs/salesforce/marketing-cloud-engagement/ssjs/snippets/sfmc-cloud-page-apps/) by Mateusz Dąbrowski. Read them for the background.
 
 {% include callout.html type="warning" title="What was tested, and what was not" content="The tool ran live with the Marketing Cloud login on a business unit with more than 300 running journeys, with one user. **Not** tested: a session that outlives its access token (the refresh), a user the package is not licensed to, and a journey whose newest version is a draft. Try it in a business unit without production data before you rely on it." %}
+
+### Which business unit the tool works on
+
+Always the business unit the CloudPage belongs to. It does not matter which business unit you are in when you open the link.
+
+- The login asks Marketing Cloud for a token for one fixed business unit: the MID in the config of `JourneyTools_Lib`. The token request carries that MID as `account_id`, which the [token documentation](https://developer.salesforce.com/docs/marketing/marketing-cloud/guide/access-token-app.html) describes as the way to pick the target business unit.
+- After the login the tool checks that the token really belongs to that MID. If not, it stops with an error.
+- Data extension rows are read by the CloudPage itself, and a CloudPage runs in its own business unit.
+
+So if you are working in production and open the link of a tool that lives on the development business unit, you see the journeys of the development business unit.
+
+What follows from that:
+
+- **One set-up per business unit.** To use the tool on three business units, create the blocks, the session data extension and a CloudPage on each of them, each with its own MID in the config. One Installed Package is enough if it is enabled for all of them and every CloudPage URL is in its redirect list.
+- **You need access to that business unit.** A user without access to the business unit of the page cannot use it, even if the package is licensed to them.
+- **Entry data extensions shared from the parent** are not read (not tested).
+
+We tested the login from inside the same business unit only. Opening the tool while working in another business unit is not tested.
+
+### Who can open the tool
+
+The Web App login does more than keep strangers out. It lets you decide **which Marketing Cloud users** may use the tool, and you can change that at any time without touching the code.
+
+The setting is on the Installed Package, on its **Access** tab. For each business unit you choose one of two things:
+
+- **All users**, including users that are added later.
+- **Selected users only.** You tick the people who may use the package.
+
+A user who is not licensed to the package cannot complete the login, so the tool never gets a token for them. To take access away from one person, remove them from the list. Nobody else is affected and nothing has to be redeployed.
+
+Compare that with a page that is protected by one shared password, like the check page on [MobilePush setup](/engagement/mobilepush/):
+
+| | Web App login | Shared password |
+|---|---|---|
+| Who gets in | The users you licensed, per business unit | Everyone who knows the password |
+| Take access away from one person | Remove them from the package | Not possible. You have to change the password for everyone. |
+| You can see who used it | The tool knows the user name | No |
+| Works for people without a Marketing Cloud user | No | Yes |
+
+So use the Web App login whenever the people who need the page have a Marketing Cloud user. A shared password is the fallback for people who have none, such as app developers checking a push registration.
+
+We set a package to selected users on one business unit. What an unlicensed user sees when they try to open the tool is not tested.
 
 ### Setup
 
@@ -45,6 +89,8 @@ Protecting a CloudPage with a Web App login is not our idea. The approach comes 
 
    Add a retention policy that deletes individual rows after one day. A session ends after eight hours, and the code does not clean up rows of sessions that are never used again.
 
+   Optional, to save REST calls: a second data extension with name and external key `JourneyTools_Cache`, not sendable, with the Text fields `cacheKey` (250, primary key, required), `payload` (4000) and `expires` (20), and the same one-day retention.
+
 2. **Create three code snippet blocks** in Content Builder, with exactly these external keys, and paste the code from [The code](#the-code) below:
    - `JourneyTools_Lib`
    - `JourneyTools_Client`
@@ -58,7 +104,7 @@ Protecting a CloudPage with a Web App login is not our idea. The approach comes 
    %%=ContentBlockByKey("{{ include.tool_key }}")=%%
    ```
 
-4. **Create the Installed Package.** Setup → Apps → Installed Packages → New → Add Component → API Integration → Web App. Enter the CloudPage URL as redirect URI. If you run both tools, enter both URLs. Give it read access to journeys and to data extensions (Journeys: Read, Data Extensions: Read) and nothing else.
+4. **Create the Installed Package.** Setup → Apps → Installed Packages → New → Add Component → API Integration → Web App. Enter the CloudPage URL as redirect URI. If you run both tools, enter both URLs. Give it read access to journeys and to data extensions (Journeys: Read, Data Extensions: Read) and nothing else. Then open the package's **Access** tab, enable the business unit of the CloudPage and choose who may use it (see [Who can open the tool](#who-can-open-the-tool)).
 
 5. **Fill in the config** at the top of `JourneyTools_Lib`:
 
