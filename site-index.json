@@ -2293,7 +2293,7 @@
     "url": "/tools/chrome-sfmc-ux-tools/",
     "section": "Tools",
     "type": "page",
-    "description": "Chrome extension that makes Marketing Cloud's own screens easier to work in: code help for AMPscript and SSJS, readable keys, real journey names and a list of transactional messages. For Engagement and for the content editor of Marketing Cloud Next."
+    "description": "Chrome extension with quiet fixes inside Marketing Cloud's own screens: search data extension records on any field, delete in Mobile Studio, links to send to a coworker, warnings before Content Builder throws code away, and code help for AMPscript, SSJS and Handlebars. For Engagement and for the content editor of Marketing Cloud Next."
   },
   {
     "name": "sfmc-dataloader",
