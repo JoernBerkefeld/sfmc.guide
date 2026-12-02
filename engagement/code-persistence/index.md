@@ -90,6 +90,27 @@ Emails are saved automatically while you edit unless **Email Autosave** is turne
 
 The filter does not depend on the content type you send. Code resources created by API with the content type the CloudPages editor uses (`application/javascript` and so on) lose the tag just the same, and an update (`PATCH`) is filtered like a create.
 
+### A script tag that loads a file is removed too
+
+The filter looks at the tag, not at what is inside it. A second test on 2 December 2026 saved ten variants through the API into a code snippet block, an HTML block and a free form block. All three block types gave the same result:
+
+| Variant | Example | Result |
+|---|---|---|
+| Inline script | `<script>…</script>` | removed |
+| Script loading a file | `<script src="https://…/file.js"></script>` | removed |
+| The same with `async defer` | `<script async defer src="…"></script>` | removed |
+| Module script | `<script type="module" src="…"></script>` | removed |
+| Structured data | `<script type="application/ld+json">…</script>` | removed |
+| Template | `<script type="text/template">…</script>` | removed |
+| JSON data | `<script type="application/json">…</script>` | kept |
+| Server script | `<script runat="server">…</script>` | kept |
+| Preload link | `<link rel="preload" as="script" href="…">` | kept |
+| Tag written by AMPscript | `%%=Concat("<", "script src=", Char(34), "…", Char(34), ">")=%%` | kept |
+
+So moving your JavaScript into a file, for example a CloudPages code resource of type JavaScript, does not help by itself: the tag that would load the file is removed as well. What works in a block is to let AMPscript write the tag when the content is rendered, as in the last row. [CloudPages that are easy to deploy](/engagement/cloudpage-code-in-content-block/) uses this.
+
+Only saving through the API was tested for these variants, not the editors. Structured data (`application/ld+json`) being removed is worth knowing if you build landing page content from blocks.
+
 ### Landing pages keep everything
 
 A CloudPages landing page stores all five snippets unchanged, whether you save it in the editor or by API. This is the place for client-side JavaScript.

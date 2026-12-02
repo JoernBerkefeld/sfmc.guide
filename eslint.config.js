@@ -3,6 +3,7 @@ import eslintPluginUnicorn from 'eslint-plugin-unicorn';
 import globals from 'globals';
 import jsdoc from 'eslint-plugin-jsdoc';
 import js from '@eslint/js';
+import sfmc from 'eslint-plugin-sfmc';
 
 /**
  * Flat ESLint config — deliberately SCOPED to the mcdev Pipeline Builder JS only.
@@ -33,6 +34,34 @@ const TEST_FILES = [
 ];
 const ALL_FILES = [...BUILDER_FILES, ...MODULE_FILES, ...TEST_FILES];
 
+// CloudPage code that guide pages show to readers (AMPscript, SSJS and browser JavaScript in HTML
+// files). These are real, deployed sources: they are linted with eslint-plugin-sfmc so that the
+// code readers copy is checked against the Marketing Cloud runtime.
+// scripts/build-code-samples.mjs turns them into the includes that the pages load.
+const CODE_SAMPLES = 'code-samples/';
+
+/**
+ * Limits a preset of eslint-plugin-sfmc to the code samples folder. The presets match
+ * every HTML file ('**\/*.html'); the Liquid templates of this site must stay untouched.
+ *
+ * @param {object[]} configs preset from eslint-plugin-sfmc
+ * @returns {object[]} the same entries, matching files in the code samples folder only
+ */
+function forCodeSamples(configs) {
+  return configs.map((config) =>
+    config.files
+      ? {
+          ...config,
+          files: config.files.map((pattern) =>
+            typeof pattern === 'string' && pattern.startsWith('**/')
+              ? CODE_SAMPLES + pattern
+              : pattern,
+          ),
+        }
+      : { ...config, files: [CODE_SAMPLES + '**'] },
+  );
+}
+
 export default [
   {
     // Everything except the new builder files + their test is out of scope for ESLint.
@@ -45,6 +74,9 @@ export default [
       'assets/js/search.js',
       'sw.js',
       'scripts/**',
+      // Styles and browser JavaScript only: no AMPscript and no server script, so the processor of
+      // eslint-plugin-sfmc finds nothing in it and ESLint then fails to parse the file as JavaScript.
+      'code-samples/journey-tools/client.html',
     ],
   },
   { files: ALL_FILES, ...js.configs.recommended },
@@ -106,6 +138,28 @@ export default [
       },
       ecmaVersion: 2024,
       sourceType: 'module',
+    },
+  },
+  // ---- CloudPage code samples: setup as described in the eslint-plugin-sfmc README
+  {
+    ...eslintPluginUnicorn.configs.recommended,
+    files: [CODE_SAMPLES + '**/*.html/*.js'],
+    languageOptions: { ...eslintPluginUnicorn.configs.recommended.languageOptions, globals: {} },
+  },
+  ...forCodeSamples(sfmc.configs.embedded),
+  // REQUIRED after the unicorn preset: only the unicorn rules audited for SSJS stay on
+  ...forCodeSamples(sfmc.unicornSsjs(eslintPluginUnicorn)),
+  {
+    // Readers do not know this code: every function in the server scripts needs a JSDoc block.
+    files: [CODE_SAMPLES + '**/*.html/*.js'],
+    ...jsdoc.configs['flat/recommended'],
+  },
+  {
+    files: [CODE_SAMPLES + '**/*.html/*.js'],
+    rules: {
+      // Standard starred JSDoc stays; this rule's autofix strips the asterisks.
+      'unicorn/no-asterisk-prefix-in-documentation-comments': 'off',
+      'jsdoc/require-jsdoc': ['error', { require: { FunctionDeclaration: true } }],
     },
   },
   {

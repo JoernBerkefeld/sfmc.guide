@@ -54,8 +54,9 @@ test('journey tools: embedded code is shielded from Liquid and holds no secrets'
 test('journey tools: tool blocks load the shared blocks by the documented keys', () => {
   for (const { toolFile } of PAGES) {
     const code = read(`_includes/journey-tools/${toolFile}`);
-    assert.ok(code.includes('%%=ContentBlockByKey("JourneyTools_Lib")=%%'));
-    assert.ok(code.includes('%%=ContentBlockByKey("JourneyTools_Client")=%%'));
+    // the formatter decides on spacing and quote style of the AMPscript
+    assert.match(code, /%%=\s*ContentBlockByKey\(["']JourneyTools_Lib["']\)\s*=%%/);
+    assert.match(code, /%%=\s*ContentBlockByKey\(["']JourneyTools_Client["']\)\s*=%%/);
     assert.ok(code.includes('jtRun();'));
   }
 });

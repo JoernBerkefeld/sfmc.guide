@@ -34,6 +34,7 @@ exclude:
   - package-lock.json
   - README.md
   - scripts
+  - code-samples
 
 nav_sections:
   - title: Engagement

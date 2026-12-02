@@ -1,31 +1,57 @@
-{% raw %}%%=ContentBlockByKey("JourneyTools_Lib")=%%<script runat="server">
+{% raw %}
+%%= ContentBlockByKey('JourneyTools_Lib') =%%
+<script runat="server">
     jtRun();
-</script>%%[ IF @jtSkipHtml != "1" THEN ]%%<!doctype html>
-<html lang="en" data-jt-csrf="%%=v(@jtCsrf)=%%">
+</script>
+%%[
+    if @jtSkipHtml != '1' then
+]%%<!doctype html>
+<html lang="en" data-jt-csrf="%%= v(@jtCsrf) =%%">
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex, nofollow" />
         <title>Failed journey sends</title>
-        %%=ContentBlockByKey("JourneyTools_Client")=%%
+        %%= ContentBlockByKey('JourneyTools_Client') =%%
     </head>
     <body>
         <header>
             <h1>Failed journey sends</h1>
-            <span class="jt-user">%%=v(@jtUser)=%%</span>
+            <span class="jt-user">%%= v(@jtUser) =%%</span>
         </header>
-        %%[ IF @jtTestMode == "1" THEN ]%%
+        %%[
+            if @jtTestMode == '1' then
+        ]%%
         <div class="jt-banner">Test mode: this page is not protected by a Marketing Cloud login.</div>
-        %%[ ENDIF ]%%
+        %%[
+            endif
+        ]%%
         <main>
             <form class="jt-form" id="form">
-                <label>Running journey <select id="journeySelect" required></select></label>
-                <label>Email activity <select id="activitySelect"><option value="">All email activities</option></select></label>
+                <label
+                    >Running journey
+                    <select id="journeySelect" required></select
+                ></label>
+                <label
+                    >Email activity
+                    <select id="activitySelect">
+                        <option value="">All email activities</option>
+                    </select></label
+                >
                 <label>From <input id="fromDate" type="date" required /></label>
                 <label>To <input id="toDate" type="date" required /></label>
                 <button class="jt-go" type="submit">Find failed sends</button>
-                <button class="jt-plain" type="button" id="reloadJourneys" title="The journey list is kept for a few minutes. Reload it after a journey was published or stopped.">Reload journey list</button>
-                <button class="jt-plain" type="button" id="exportRows" hidden>Download entry rows for resend (CSV)</button>
+                <button
+                    class="jt-plain"
+                    type="button"
+                    id="reloadJourneys"
+                    title="Journeys are kept for up to 15 minutes to save requests. This reads the latest list from Marketing Cloud, and every journey you open afterwards is read fresh too."
+                >
+                    Reload journey list
+                </button>
+                <button class="jt-plain" type="button" id="exportRows" hidden>
+                    Download entry rows for resend (CSV)
+                </button>
                 <button class="jt-plain" type="button" id="exportAll" hidden>Download list with reasons (CSV)</button>
             </form>
             <div class="jt-status" id="status" role="status"></div>
@@ -35,38 +61,82 @@
 
         %%=Concat("<", "script>")=%%
             (function () {
-                var HISTORY_DAYS = 30; // Marketing Cloud keeps journey history for 30 days
+                /** Marketing Cloud keeps journey history for 30 days. */
+                var HISTORY_DAYS = 30;
+                /** Number of contact keys in one lookup of entry rows. */
                 var KEYS_PER_LOOKUP = 50;
+                /** One day in milliseconds. */
                 var DAY = 86400000;
+                /**
+                 * Finds an element of this page by its id.
+                 *
+                 * @param {string} id The id of the element.
+                 * @returns {HTMLElement} The element.
+                 */
                 var $ = function (id) {
                     return document.getElementById(id);
                 };
+                /** Element that shows the status text. */
                 var statusEl = $('status');
+                /** Detail of the selected journey, or null while none is loaded. */
                 var detail = null;
+                /** The running journeys of the select box. */
                 var journeys = [];
+                /** What is on screen: the list of failed sends and the entry rows for the resend file. */
                 var view = { columns: [], rows: [], entryColumns: [], entryRows: [] };
 
+                /**
+                 * Shows a text in the note box. Without a text the box is hidden.
+                 *
+                 * @param {string} [text] The text to show.
+                 * @returns {void}
+                 */
                 function note(text) {
                     $('note').textContent = text || '';
                     $('note').hidden = !text;
                 }
 
+                /**
+                 * Gives the local calendar date of a time, in the format of a date input.
+                 *
+                 * @param {number} time Time in milliseconds.
+                 * @returns {string} The date as YYYY-MM-DD.
+                 */
                 function dateValue(time) {
                     // local calendar date, because the date inputs are read as local days
                     var d = new Date(time);
-                    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+                    return (
+                        d.getFullYear() +
+                        '-' +
+                        String(d.getMonth() + 1).padStart(2, '0') +
+                        '-' +
+                        String(d.getDate()).padStart(2, '0')
+                    );
                 }
 
-                /* Journey history lists messages as "Type:..;Level:..;ErrorCode:..;Message:<text>;Parameters:[..]" joined by "|". */
+                /**
+                 * Picks the error text out of the messages of a history row.
+                 * Journey history lists messages as "Type:..;Level:..;ErrorCode:..;Message:<text>;Parameters:[..]"
+                 * joined by "|".
+                 *
+                 * @param {string} [messages] Value of the column "Result.Messages".
+                 * @returns {string} The message text, or the whole message when it has another format.
+                 */
                 function reason(messages) {
                     var parts = String(messages || '').split('|');
-                    var pick = parts.filter(function (part) {
-                        return part.indexOf('Level:Error') >= 0;
-                    })[0] || parts[parts.length - 1];
+                    var pick =
+                        parts.filter(function (part) {
+                            return part.indexOf('Level:Error') >= 0;
+                        })[0] || parts[parts.length - 1];
                     var match = /Message:(.*?)(;Parameters:|$)/.exec(pick);
                     return match ? match[1] : pick;
                 }
 
+                /**
+                 * Reads the selected journey and fills the list of its email activities.
+                 *
+                 * @returns {Promise<void>} Resolves when the journey is loaded, or at once when none is selected.
+                 */
                 function loadJourney() {
                     detail = null;
                     var journey = journeys.filter(function (j) {
@@ -76,20 +146,35 @@
                         return Promise.resolve();
                     }
                     JT.status(statusEl, 'Reading journey ...');
-                    return JT.call('journey', { key: journey.key, version: journey.version, withVersions: true }).then(function (data) {
-                        detail = data;
-                        var select = $('activitySelect');
-                        select.length = 1;
-                        data.emails.forEach(function (email) {
-                            var o = document.createElement('option');
-                            o.value = email.name;
-                            o.textContent = email.name;
-                            select.appendChild(o);
-                        });
-                        JT.status(statusEl, data.emails.length + ' email activities in "' + data.name + '".');
-                    });
+                    return JT.call('journey', { key: journey.key, version: journey.version, withVersions: true }).then(
+                        function (data) {
+                            detail = data;
+                            var select = $('activitySelect');
+                            select.length = 1;
+                            data.emails.forEach(function (email) {
+                                var o = document.createElement('option');
+                                o.value = email.name;
+                                o.textContent = email.name;
+                                select.appendChild(o);
+                            });
+                            JT.status(
+                                statusEl,
+                                data.emails.length +
+                                    ' email activities in "' +
+                                    data.name +
+                                    '". ' +
+                                    JT.ageText('Journey details', data)
+                            );
+                        }
+                    );
                 }
 
+                /**
+                 * Finds the failed email sends of the journey in the chosen days.
+                 * It then reads the entry rows of these contacts and shows both in one table.
+                 *
+                 * @returns {Promise<void>} Resolves when the result is on screen.
+                 */
                 async function run() {
                     $('result').hidden = true;
                     $('exportRows').hidden = true;
@@ -110,7 +195,12 @@
                     var rangeEnd = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1);
                     var activity = $('activitySelect').value;
                     // the URL now describes this search, so the link can be shared
-                    JT.writeState({ journey: detail.key, activity: activity, from: $('fromDate').value, to: $('toDate').value });
+                    JT.writeState({
+                        journey: detail.key,
+                        activity: activity,
+                        from: $('fromDate').value,
+                        to: $('toDate').value
+                    });
 
                     // 1. failed email sends from journey history
                     var failed = [];
@@ -119,7 +209,7 @@
                             definitionIds: detail.versionIds,
                             activityTypes: ['emailv2'],
                             statuses: ['Failed'],
-                            columns: 'TransactionTime,ContactKey,Status,ActivityName,Result.Messages',
+                            columns: 'TransactionTime,ContactKey,Status,ActivityName,Result.Messages'
                         },
                         first.getTime(),
                         Math.min(rangeEnd.getTime(), Date.now()),
@@ -129,7 +219,16 @@
                                     failed.push(h);
                                 }
                             });
-                            JT.status(statusEl, 'Reading journey history ... ' + done + ' of ' + total + ' days, ' + failed.length + ' failed sends so far');
+                            JT.status(
+                                statusEl,
+                                'Reading journey history ... ' +
+                                    done +
+                                    ' of ' +
+                                    total +
+                                    ' days, ' +
+                                    failed.length +
+                                    ' failed sends so far'
+                            );
                         }
                     );
 
@@ -151,7 +250,10 @@
                         });
                         var groups = JT.chunks(keys, KEYS_PER_LOOKUP);
                         for (var g = 0; g < groups.length; g++) {
-                            JT.status(statusEl, 'Reading entry rows ... ' + entryRows.length + ' rows for ' + keys.length + ' contacts');
+                            JT.status(
+                                statusEl,
+                                'Reading entry rows ... ' + entryRows.length + ' rows for ' + keys.length + ' contacts'
+                            );
                             var requestId = '';
                             do {
                                 var batch = await JT.call('rows', {
@@ -160,7 +262,7 @@
                                     cols: fieldNames,
                                     field: de.keyField,
                                     values: groups[g],
-                                    requestId: requestId,
+                                    requestId: requestId
                                 });
                                 batch.rows.forEach(function (raw) {
                                     entryRows.push(raw);
@@ -182,14 +284,19 @@
                         { key: 'ContactKey', label: 'Subscriber key' },
                         { key: 'ActivityName', label: 'Email activity' },
                         { key: 'TransactionTime', label: 'Failed at' },
-                        { key: 'Reason', label: 'Reason' },
+                        { key: 'Reason', label: 'Reason' }
                     ].concat(
                         entryColumns.map(function (c) {
                             return { key: 'entry:' + c.key, label: c.label };
                         })
                     );
                     view.rows = failed.map(function (h) {
-                        var row = { ContactKey: h.ContactKey, ActivityName: h.ActivityName, TransactionTime: h.TransactionTime, Reason: reason(h['Result.Messages']) };
+                        var row = {
+                            ContactKey: h.ContactKey,
+                            ActivityName: h.ActivityName,
+                            TransactionTime: h.TransactionTime,
+                            Reason: reason(h['Result.Messages'])
+                        };
                         var raw = byKey[h.ContactKey] || {};
                         entryColumns.forEach(function (c) {
                             row['entry:' + c.key] = raw[c.key];
@@ -205,14 +312,21 @@
                     var missing = keys.length - Object.keys(byKey).length;
                     var notes = [];
                     if (!de || !de.keyField) {
-                        notes.push('This journey has no entry data extension that can be read, so only the history is shown.');
+                        notes.push(
+                            'This journey has no entry data extension that can be read, so only the history is shown.'
+                        );
                     } else if (missing > 0) {
                         notes.push(missing + ' contacts are no longer in the entry data extension "' + de.name + '".');
                     }
                     if (severalRows > 0) {
-                        notes.push(severalRows + ' further entry rows belong to contacts that have more than one row in the entry data extension. Journey history does not say which row a failed send belongs to, so the resend file holds all rows of these contacts: check them before you import it.');
+                        notes.push(
+                            severalRows +
+                                ' further entry rows belong to contacts that have more than one row in the entry data extension. Journey history does not say which row a failed send belongs to, so the resend file holds all rows of these contacts: check them before you import it.'
+                        );
                     }
-                    notes.push('Journey history marks a send as failed for hard errors (for example an invalid address or a suppression list). Contacts skipped as held, unsubscribed or by an exclusion script are not marked as failed there.');
+                    notes.push(
+                        'Journey history marks a send as failed for hard errors (for example an invalid address or a suppression list). Contacts skipped as held, unsubscribed or by an exclusion script are not marked as failed there.'
+                    );
                     note(notes.join(' '));
                     JT.status(statusEl, failed.length + ' failed sends for ' + keys.length + ' contacts.');
                 }
@@ -243,10 +357,22 @@
                 $('toDate').max = $('toDate').value;
                 $('fromDate').max = $('toDate').value;
 
-                /* A link with a state after "#" selects that journey, activity and dates and runs the search. */
+                /**
+                 * State from the URL. A link with a state after "#" selects that journey, activity and
+                 * dates and runs the search.
+                 */
                 var linked = JT.readState();
+                /** True when the link names a running journey, so the search starts by itself. */
                 var runLink = false;
 
+                /**
+                 * Checks a date from the link. A date outside of the 30 days of history falls back to the
+                 * nearest allowed day.
+                 *
+                 * @param {string} [value] Date from the link as YYYY-MM-DD.
+                 * @param {string} fallback Date to use when the value is not a date.
+                 * @returns {string} A date that the date inputs accept.
+                 */
                 function linkedDate(value, fallback) {
                     // a date outside of the 30 days of history falls back to the nearest allowed day
                     if (!/^\d{4}-\d{2}-\d{2}$/.test(value || '')) {
@@ -298,5 +424,7 @@
         %%=Concat("<", "/script>")=%%
     </body>
 </html>
-%%[ ENDIF ]%%
+%%[
+    endif
+]%%
 {% endraw %}

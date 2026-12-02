@@ -12,7 +12,15 @@ const section = page.slice(
     page.indexOf('\n## Check page for app developers\n'),
     page.indexOf('\n## Finding the official documentation\n')
 );
-const source = (/\{% raw %\}\n```html\n([\s\S]*?)\n```\n\{% endraw %\}/.exec(section) || [])[1] || '';
+// The page loads the code from an include that scripts/build-code-samples.mjs writes from this source.
+const source = fs
+    .readFileSync(path.join(__dirname, '..', 'code-samples', 'mobilepush', 'mobilepush-check-page.html'), 'utf8')
+    .replaceAll('\r\n', '\n')
+    .trimEnd();
+
+test('MobilePush check page shows the code from its include', () => {
+    assert.match(section, /```html\n\{% include mobilepush\/check-page\.html %\}\n```/);
+});
 
 test('MobilePush check page section exists, is linked and carries the production warning', () => {
     assert.ok(section.length > 0, 'section between its heading and the documentation chapter');
@@ -23,7 +31,7 @@ test('MobilePush check page section exists, is linked and carries the production
 test('MobilePush check page source ships without any setting filled in', () => {
     assert.ok(source.startsWith('<script runat="server">'), 'source block found');
     assert.ok(source.endsWith('</script>'));
-    const settings = /var SETTINGS = \{([\s\S]*?)\n\};/.exec(source);
+    const settings = /var SETTINGS = \{([\s\S]*?)\n\s*\};/.exec(source);
     assert.ok(settings, 'SETTINGS block at the top of the source');
     const values = [...settings[1].matchAll(/^\s*(\w+): '([^']*)'/gm)];
     assert.deepEqual(
@@ -36,8 +44,9 @@ test('MobilePush check page source ships without any setting filled in', () => {
 });
 
 test('MobilePush check page source keeps the main flow above the helper functions', () => {
-    const firstFunction = source.indexOf('\nfunction ');
-    const output = source.indexOf('\nWrite(renderPage(body));');
+    // the formatter indents the script body, so leading spaces are allowed
+    const firstFunction = source.search(/\n\s*function /);
+    const output = source.search(/\n\s*Write\(renderPage\(body\)\);/);
     assert.ok(output > 0 && firstFunction > output, 'page output is written before the first function declaration');
     assert.doesNotMatch(source, /\{\{|\{%|%\}|\}\}/, 'no Liquid delimiters in the source');
 });

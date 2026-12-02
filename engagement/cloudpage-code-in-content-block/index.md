@@ -99,6 +99,14 @@ If your page needs JavaScript in the browser, let AMPscript write the tags when 
 
 The block then contains no `<script>` element that could be removed, and the browser still receives one (tested).
 
+Loading the JavaScript from a file does not get around this. A `<script src="…">` is removed from a block exactly like an inline script, and so are `type="module"` and `type="application/ld+json"` scripts (tested). If you keep your JavaScript in a file, for example a CloudPages code resource, write the tag that loads it with AMPscript too:
+
+```html
+%%=Concat("<", "script src=", Char(34), "https://example.com/app.js", Char(34), ">")=%%%%=Concat("<", "/script>")=%%
+```
+
+That expression is stored unchanged (tested). We did not test a page that loads its script this way.
+
 ### AMPscript and SSJS run as if they were in the page
 
 All of this worked from inside a block (tested):
@@ -138,6 +146,17 @@ A published CloudPage is public. If it shows data, protect it in its code:
 
 - **Marketing Cloud login (Web App).** For people who have a Marketing Cloud user. You choose per business unit which users may open the page, and you can take access away from one person. See [Who can open the tool](/engagement/journey-contacts/#who-can-open-the-tool).
 - **A shared password.** For people without a Marketing Cloud user. Everyone who knows the password gets in, and you cannot take it away from one person. See the check page on [MobilePush setup](/engagement/mobilepush/).
+
+### Keep the source readable: lint and format it
+
+Code that only exists in Content Builder is never checked by a tool. Once the block is a file, you can check it like any other code. This is how the tools on this site are kept:
+
+1. **Write the source with normal `<script>` tags.** Editors, [Prettier](https://prettier.io/) and [ESLint](https://eslint.org/) understand that. The `Concat` form above is hard to read and confuses formatters: Prettier treats the JavaScript between two AMPscript expressions as plain text and reflows it.
+2. **Format it with [prettier-plugin-sfmc](/tools/prettier-plugin-sfmc/)** and **lint it with [eslint-plugin-sfmc](/tools/eslint-plugin-sfmc/).** The ESLint plugin knows what the server-side JavaScript of Marketing Cloud can and cannot do, and its README shows how to combine it with eslint-plugin-unicorn.
+3. **Let a small build step write the stored form.** It replaces every browser `<script>` and `</script>` with the `Concat` expression and leaves `<script runat="server">` alone. The same step fills in the values per business unit.
+4. **Deploy the result.**
+
+The code shown on the pages listed below is the output of step 3: what you can paste into a block as it is.
 
 ### Not tested
 

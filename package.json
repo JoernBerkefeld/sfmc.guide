@@ -16,14 +16,16 @@
     "generate:handlebars-index": "node scripts/generate-handlebars-helper-index.mjs",
     "generate:site-index": "node scripts/generate-site-index.mjs",
     "generate:lexer-data": "node scripts/generate-rouge-lexer-data.mjs",
-    "generate:all": "npm run generate:function-index && npm run generate:handlebars-index && npm run generate:site-index && npm run generate:lexer-data",
+    "generate:all": "npm run generate:function-index && npm run generate:handlebars-index && npm run generate:site-index && npm run generate:lexer-data && npm run generate:code-samples",
     "check:bom": "node scripts/check-bom.mjs",
     "sync:sql-converter": "node scripts/sync-sql-converter.mjs",
     "test": "node --test \"tests/**/*.test.cjs\"",
-    "lint": "eslint \"assets/js/mcdev-pipeline-*.js\" \"tests/mcdev-pipeline-builders.test.cjs\" \"tests/mcdev-pipeline-builder-css.test.cjs\" \"tests/site-index-discoverable.test.cjs\" \"tests/mcdev-pipeline-regex-demo.test.cjs\" \"tests/mcdev-pipeline-market-variable-editor.test.cjs\" \"assets/js/operation-tabs.js\" \"tests/operation-tabs.test.cjs\" \"assets/js/sql-converter-ui.js\" \"tests/sql-converter-ui.test.cjs\" \"tests/seo.test.cjs\"",
-    "lint:fix": "eslint --fix \"assets/js/mcdev-pipeline-*.js\" \"tests/mcdev-pipeline-builders.test.cjs\" \"tests/mcdev-pipeline-builder-css.test.cjs\" \"tests/site-index-discoverable.test.cjs\" \"tests/mcdev-pipeline-regex-demo.test.cjs\" \"tests/mcdev-pipeline-market-variable-editor.test.cjs\" \"assets/js/operation-tabs.js\" \"tests/operation-tabs.test.cjs\" \"assets/js/sql-converter-ui.js\" \"tests/sql-converter-ui.test.cjs\" \"tests/seo.test.cjs\"",
+    "lint": "eslint \"assets/js/mcdev-pipeline-*.js\" \"tests/mcdev-pipeline-builders.test.cjs\" \"tests/mcdev-pipeline-builder-css.test.cjs\" \"tests/site-index-discoverable.test.cjs\" \"tests/mcdev-pipeline-regex-demo.test.cjs\" \"tests/mcdev-pipeline-market-variable-editor.test.cjs\" \"assets/js/operation-tabs.js\" \"tests/operation-tabs.test.cjs\" \"assets/js/sql-converter-ui.js\" \"tests/sql-converter-ui.test.cjs\" \"tests/seo.test.cjs\" \"code-samples/**/*.html\"",
+    "lint:fix": "eslint --fix \"assets/js/mcdev-pipeline-*.js\" \"tests/mcdev-pipeline-builders.test.cjs\" \"tests/mcdev-pipeline-builder-css.test.cjs\" \"tests/site-index-discoverable.test.cjs\" \"tests/mcdev-pipeline-regex-demo.test.cjs\" \"tests/mcdev-pipeline-market-variable-editor.test.cjs\" \"assets/js/operation-tabs.js\" \"tests/operation-tabs.test.cjs\" \"assets/js/sql-converter-ui.js\" \"tests/sql-converter-ui.test.cjs\" \"tests/seo.test.cjs\" \"code-samples/**/*.html\"",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "format:code-samples": "prettier --write \"code-samples/**/*.html\"",
+    "generate:code-samples": "node scripts/build-code-samples.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -31,11 +33,13 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-jsdoc": "^63.3.3",
     "eslint-plugin-prettier": "^5.5.6",
+    "eslint-plugin-sfmc": "^5.6.0",
     "eslint-plugin-unicorn": "^73.0.0",
     "globals": "^17.11.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.3.0",
-    "prettier": "^3.6.2",
+    "prettier": "^3.10.1",
+    "prettier-plugin-sfmc": "^2.3.3",
     "sfmc-sql-converter": "^0.4.0"
   },
   "lint-staged": {
@@ -45,6 +49,10 @@
     "assets/js/mcdev-pipeline-*.js": [
       "eslint --fix",
       "prettier --write"
+    ],
+    "code-samples/**/*.html": [
+      "prettier --write",
+      "eslint --fix"
     ]
   }
 }

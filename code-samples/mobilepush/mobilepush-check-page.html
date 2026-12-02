@@ -1,0 +1,512 @@
+<script runat="server">
+    // MobilePush registration check page - source: https://sfmc.guide/engagement/mobilepush/
+    // WARNING: publish only in a business unit WITHOUT production data.
+
+    // ===== Settings: fill in all five values, then publish the page again =====
+    // The API values come from an installed package of this business unit:
+    // Setup > Apps > Installed Packages > New > Add Component > API Integration > Server-to-Server.
+    // The only permission it needs is Contacts > List and Subscribers: Read. Grant nothing else.
+    var SETTINGS = {
+        password: '', // what visitors must enter; at least 16 characters
+        clientId: '', // Client Id of the installed package
+        clientSecret: '', // Client Secret of the installed package
+        authBaseUrl: '', // Authentication Base URI, e.g. https://xxxxxxxx.auth.marketingcloudapis.com
+        mid: '' // MID of this business unit
+    };
+
+    // ===== Main flow (helper functions are below) =====
+    Platform.Load('core', '1.1.5');
+    var MIN_PASSWORD_LENGTH = 16;
+    var SERVER_TIME_HOURS_BEHIND_UTC = 6; // Marketing Cloud returns dates in its server time, UTC-6 all year
+    var body;
+    try {
+        var missing = findMissingSettings();
+        var enteredPassword = readFormField('pw');
+        var searchTerm = trim(readFormField('q'));
+        if (missing.length > 0) {
+            body = renderSetup(missing);
+        } else if (enteredPassword === '') {
+            body = renderLogin('');
+        } else if (enteredPassword !== SETTINGS.password) {
+            body = renderLogin('Wrong password.');
+        } else if (searchTerm === '') {
+            body = renderSearchForm(enteredPassword, '');
+        } else {
+            body = renderSearchForm(enteredPassword, searchTerm) + runSearch(searchTerm);
+        }
+    } catch (error) {
+        body = renderNote(
+            'error',
+            'The page hit an unexpected error. Ask your Marketing Cloud admin to check the page settings.'
+        );
+    }
+    Write(renderPage(body));
+
+    // ===== Search =====
+    /**
+     * Searches for the term as contact key and as device ID.
+     * Builds the notes and result tables for the page.
+     * @param {string} term the exact contact key or device ID to look for
+     * @returns {string} the HTML of the search result
+     */
+    function runSearch(term) {
+        var token = requestToken();
+        if (token === undefined) {
+            return renderNote(
+                'error',
+                'Marketing Cloud did not accept the API settings of this page. Ask your admin to check clientId, clientSecret, authBaseUrl and mid.'
+            );
+        }
+        var byKey = searchContacts(token, 'Contact.Contact Key', term);
+        var byDevice = searchContacts(token, 'MobilePush Demographics.Device ID', term);
+        if (!byKey.ok || !byDevice.ok) {
+            return renderNote(
+                'error',
+                'The contact search failed. Ask your admin to check that the installed package has the permission "Contacts > List and Subscribers: Read".'
+            );
+        }
+        var devicesOfKey = [];
+        for (var index = 0, rowCount = byKey.rows.length; index < rowCount; index++) {
+            if (byKey.rows[index].deviceId !== '') {
+                devicesOfKey.push(byKey.rows[index]);
+            }
+        }
+        var out = '';
+        if (devicesOfKey.length > 0) {
+            out += renderNote(
+                'ok',
+                'Contact key found with ' +
+                    devicesOfKey.length +
+                    ' device(s). The app registered under this contact key.'
+            );
+            out += renderDevices(devicesOfKey);
+        } else if (byKey.rows.length > 0) {
+            out += renderNote(
+                'warn',
+                'A contact with this contact key exists, but no device is registered under it. The contact was created by something else (API, import, email send), or the app registered under another contact key. Search for the device ID from the SDK log to see where the device went.'
+            );
+        }
+        if (byDevice.rows.length > 0) {
+            out += renderNote('ok', 'Device ID found. Check that the contact key next to it is the one your app sets.');
+            out += renderDevices(byDevice.rows);
+        }
+        if (out === '') {
+            out = renderNote(
+                'warn',
+                'Nothing found: no contact with this contact key and no device with this device ID. Registrations can take about 15 minutes to arrive. If it stays empty, check the SDK log: did the SDK start, and was a registration sent and accepted?'
+            );
+        }
+        if (byKey.more || byDevice.more) {
+            out += renderNote('warn', 'There are more results than shown here.');
+        }
+        return out;
+    }
+
+    /**
+     * Asks Marketing Cloud for an API access token with the page settings.
+     * @returns {object|undefined} the access token and the REST base URL, or undefined when the request failed
+     */
+    function requestToken() {
+        try {
+            var payload = Stringify({
+                grant_type: 'client_credentials',
+                client_id: SETTINGS.clientId,
+                client_secret: SETTINGS.clientSecret,
+                account_id: SETTINGS.mid
+            });
+            var response = HTTP.Post(
+                stripTrailingSlash(SETTINGS.authBaseUrl) + '/v2/token',
+                'application/json',
+                payload
+            );
+            var data = Platform.Function.ParseJSON(String(response.Response[0]) + '');
+            if (data && data.access_token && data.rest_instance_url) {
+                return { accessToken: data.access_token, restUrl: stripTrailingSlash(data.rest_instance_url) };
+            }
+        } catch (error) {
+            // falls through to undefined; the error text is not shown because it could contain settings
+        }
+        return undefined;
+    }
+
+    /**
+     * Searches the contacts of this business unit by one attribute.
+     * Returns one row per contact and device.
+     * @param {object} token the result of requestToken()
+     * @param {string} attributeKey the attribute to search in, for example 'Contact.Contact Key'
+     * @param {string} term the exact value to look for
+     * @returns {object} ok (false when the search failed), rows (the found devices) and more (true when not all results are shown)
+     */
+    function searchContacts(token, attributeKey, term) {
+        var result = { ok: false, rows: [], more: false };
+        var fields = [
+            'Contact.Contact Key',
+            'Contact.Contact ID',
+            'MobilePush Demographics.Device ID',
+            'MobilePush Demographics.Application',
+            'MobilePush Demographics.Platform',
+            'MobilePush Demographics.Platform Version',
+            'MobilePush Demographics.Opt In Status',
+            'MobilePush Demographics.System Token',
+            'MobilePush Demographics.SDK Version',
+            'MobilePush Demographics.Application Version',
+            'MobilePush Demographics.Created Date',
+            'MobilePush Demographics.Modified Date'
+        ];
+        var attributes = [];
+        for (var f = 0, fieldCount = fields.length; f < fieldCount; f++) {
+            attributes.push({ key: fields[f] });
+        }
+        var payload = Stringify({
+            request: { attributes: attributes },
+            conditionSet: {
+                operator: 'And',
+                conditionSets: [],
+                conditions: [{ attribute: { key: attributeKey }, operator: 'Equals', value: { items: [term] } }]
+            }
+        });
+        try {
+            var response = HTTP.Post(
+                token.restUrl + '/contacts/v1/attributes/search',
+                'application/json',
+                payload,
+                ['Authorization'],
+                ['Bearer ' + token.accessToken]
+            );
+            var data = Platform.Function.ParseJSON(String(response.Response[0]) + '');
+            if (!data || hasErrorMessage(data.resultMessages)) {
+                return result;
+            }
+            var items = data.items && data.items.length > 0 ? data.items : [];
+            for (var index = 0, itemCount = items.length; index < itemCount; index++) {
+                var values = items[index].values || [];
+                var byName = {};
+                for (var v = 0, valueCount = values.length; v < valueCount; v++) {
+                    byName[values[v].key] =
+                        values[v].value === undefined || values[v].value === null ? '' : String(values[v].value);
+                }
+                result.rows.push({
+                    contactKey: pick(byName, 'Contact.Contact Key'),
+                    contactId: pick(byName, 'Contact.Contact ID'),
+                    deviceId: pick(byName, 'MobilePush Demographics.Device ID'),
+                    appId: pick(byName, 'MobilePush Demographics.Application'),
+                    platform:
+                        pick(byName, 'MobilePush Demographics.Platform') +
+                        ' ' +
+                        pick(byName, 'MobilePush Demographics.Platform Version'),
+                    optIn: pick(byName, 'MobilePush Demographics.Opt In Status'),
+                    hasToken: pick(byName, 'MobilePush Demographics.System Token') !== '',
+                    sdkVersion: pick(byName, 'MobilePush Demographics.SDK Version'),
+                    appVersion: pick(byName, 'MobilePush Demographics.Application Version'),
+                    created: pick(byName, 'MobilePush Demographics.Created Date'),
+                    modified: pick(byName, 'MobilePush Demographics.Modified Date')
+                });
+            }
+            result.more = data.count > result.rows.length;
+            result.ok = true;
+        } catch (error) {
+            // result.ok stays false
+        }
+        return result;
+    }
+
+    // ===== Small helpers =====
+    /**
+     * Lists the settings that are still empty or too short.
+     * @returns {string[]} the names of the missing settings; empty when all are filled in
+     */
+    function findMissingSettings() {
+        var missing = [];
+        if (SETTINGS.password.length < MIN_PASSWORD_LENGTH) {
+            missing.push('password (at least ' + MIN_PASSWORD_LENGTH + ' characters)');
+        }
+        if (SETTINGS.clientId === '') {
+            missing.push('clientId');
+        }
+        if (SETTINGS.clientSecret === '') {
+            missing.push('clientSecret');
+        }
+        if (SETTINGS.authBaseUrl === '') {
+            missing.push('authBaseUrl');
+        }
+        if (SETTINGS.mid === '') {
+            missing.push('mid');
+        }
+        return missing;
+    }
+
+    /**
+     * Reads one field of the submitted form.
+     * @param {string} name the name of the form field
+     * @returns {string} the submitted value, or an empty text when the field was not sent
+     */
+    function readFormField(name) {
+        var value = Platform.Request.GetFormField(name);
+        if (value === null || value === undefined) {
+            return '';
+        }
+        return String(value);
+    }
+
+    /**
+     * Removes spaces and line breaks from the start and the end of a text.
+     * @param {string} text the text to clean
+     * @returns {string} the text without leading and trailing white space
+     */
+    function trim(text) {
+        return text.replace(/^\s+/, '').replace(/\s+$/, '');
+    }
+
+    /**
+     * Checks if the API answer reports an error.
+     * @param {object[]} messages the resultMessages list of an API answer
+     * @returns {boolean} true when at least one message is an error
+     */
+    function hasErrorMessage(messages) {
+        if (!messages || messages.length === 0) {
+            return false;
+        }
+        for (var index = 0, messageCount = messages.length; index < messageCount; index++) {
+            if (messages[index].resultClass === 'Error') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Reads one value from an object and never returns undefined.
+     * @param {object} map the object to read from
+     * @param {string} key the name of the value
+     * @returns {string} the value, or an empty text when the key does not exist
+     */
+    function pick(map, key) {
+        return map[key] === undefined ? '' : map[key];
+    }
+
+    /**
+     * Removes all slashes from the end of a URL.
+     * @param {string} url the URL to clean
+     * @returns {string} the URL without a slash at the end
+     */
+    function stripTrailingSlash(url) {
+        return String(url).replace(/\/+$/, '');
+    }
+
+    /**
+     * Makes a text safe to print inside HTML.
+     * @param {string} text the text to print
+     * @returns {string} the text with the special HTML characters replaced
+     */
+    function esc(text) {
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    /**
+     * Converts a date from Marketing Cloud server time to UTC.
+     * '7/13/2026 1:05:09 PM' in server time becomes '2026-07-13 19:05:09' in UTC.
+     * @param {string} serverTime the date as the API returns it
+     * @returns {string} the date in UTC, or the unchanged value when it has another format
+     */
+    function toUtc(serverTime) {
+        var m = String(serverTime).match(/^(\d+)\/(\d+)\/(\d+) (\d+):(\d+):(\d+) (AM|PM)$/);
+        if (!m) {
+            return serverTime;
+        }
+        var hour = (Number(m[4]) % 12) + (m[7] === 'PM' ? 12 : 0);
+        var utc = new Date(
+            Date.UTC(
+                Number(m[3]),
+                Number(m[1]) - 1,
+                Number(m[2]),
+                hour + SERVER_TIME_HOURS_BEHIND_UTC,
+                Number(m[5]),
+                Number(m[6])
+            )
+        );
+        return (
+            utc.getUTCFullYear() +
+            '-' +
+            twoDigits(utc.getUTCMonth() + 1) +
+            '-' +
+            twoDigits(utc.getUTCDate()) +
+            ' ' +
+            twoDigits(utc.getUTCHours()) +
+            ':' +
+            twoDigits(utc.getUTCMinutes()) +
+            ':' +
+            twoDigits(utc.getUTCSeconds())
+        );
+    }
+
+    /**
+     * Writes a number with at least two digits.
+     * @param {number} n the number to format
+     * @returns {string} the number as text, with a leading zero below 10
+     */
+    function twoDigits(n) {
+        return n < 10 ? '0' + n : String(n);
+    }
+
+    /**
+     * Turns the push opt-in status code into a readable label.
+     * @param {string} status the Opt In Status value of the device
+     * @returns {string} the label for 2 and 0, or the unchanged value for other codes
+     */
+    function optInLabel(status) {
+        if (status === '2') {
+            return 'opted in (2)';
+        }
+        if (status === '0') {
+            return 'not opted in (0)';
+        }
+        return status;
+    }
+
+    // ===== HTML =====
+    /**
+     * Builds the page content that is shown while settings are missing.
+     * @param {string[]} missing the names of the missing settings
+     * @returns {string} the HTML of the setup note
+     */
+    function renderSetup(missing) {
+        var list = '';
+        for (var index = 0, missingCount = missing.length; index < missingCount; index++) {
+            list += '<li>' + esc(missing[index]) + '</li>';
+        }
+        return (
+            '<h2>This page is not set up yet</h2>' +
+            '<p>For the Marketing Cloud admin: open this page in CloudPages, fill in the <code>SETTINGS</code> block at the top of the source code, then publish the page again.</p>' +
+            '<p>Still missing or too short:</p><ul>' +
+            list +
+            '</ul>' +
+            '<p>The API values come from an installed package of this business unit (Setup &gt; Apps &gt; Installed Packages) with an API Integration component of type Server-to-Server. The only permission it needs is <strong>Contacts &gt; List and Subscribers: Read</strong>.</p>' +
+            '<p>Never publish this page in a business unit that holds production data.</p>'
+        );
+    }
+
+    /**
+     * Builds the password form.
+     * @param {string} message an error text to show above the form; empty for none
+     * @returns {string} the HTML of the password form
+     */
+    function renderLogin(message) {
+        return (
+            (message === '' ? '' : renderNote('error', message)) +
+            '<form method="post"><label>Password<br><input type="password" name="pw" autofocus></label> <button type="submit">Open</button></form>'
+        );
+    }
+
+    /**
+     * Builds the search form. The password travels along in a hidden field.
+     * @param {string} password the password the visitor entered
+     * @param {string} term the search term to show in the input field
+     * @returns {string} the HTML of the search form
+     */
+    function renderSearchForm(password, term) {
+        return (
+            '<form method="post"><input type="hidden" name="pw" value="' +
+            esc(password) +
+            '">' +
+            '<label>Contact key or device ID (exact value)<br><input type="text" name="q" size="50" value="' +
+            esc(term) +
+            '" autofocus></label> ' +
+            '<button type="submit">Search</button></form>'
+        );
+    }
+
+    /**
+     * Builds a coloured note box.
+     * @param {string} kind the CSS class of the note: 'ok', 'warn' or 'error'
+     * @param {string} text the text of the note
+     * @returns {string} the HTML of the note
+     */
+    function renderNote(kind, text) {
+        return '<p class="note ' + kind + '">' + esc(text) + '</p>';
+    }
+
+    /**
+     * Builds the table of found devices.
+     * @param {object[]} rows the rows that searchContacts() returned
+     * @returns {string} the HTML of the table
+     */
+    function renderDevices(rows) {
+        var out =
+            '<table><tr><th>Contact key</th><th>Device ID</th><th>App ID</th><th>Platform</th><th>Push opt-in</th><th>Push token</th><th>SDK</th><th>App version</th><th>Created (UTC)</th><th>Modified (UTC)</th></tr>';
+        for (var index = 0, rowCount = rows.length; index < rowCount; index++) {
+            var r = rows[index];
+            out +=
+                '<tr><td>' +
+                esc(r.contactKey) +
+                '</td><td>' +
+                esc(r.deviceId) +
+                '</td><td>' +
+                esc(r.appId) +
+                '</td><td>' +
+                esc(r.platform) +
+                '</td><td>' +
+                esc(optInLabel(r.optIn)) +
+                '</td><td>' +
+                (r.hasToken ? 'present' : 'missing') +
+                '</td><td>' +
+                esc(r.sdkVersion) +
+                '</td><td>' +
+                esc(r.appVersion) +
+                '</td><td>' +
+                esc(toUtc(r.created)) +
+                '</td><td>' +
+                esc(toUtc(r.modified)) +
+                '</td></tr>';
+        }
+        return out + '</table>';
+    }
+
+    /**
+     * Wraps the content in the full HTML page with styles and the browser script.
+     * @param {string} content the HTML to show below the page title
+     * @returns {string} the complete HTML document
+     */
+    function renderPage(content) {
+        return (
+            '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow">' +
+            '<meta name="viewport" content="width=device-width, initial-scale=1"><title>MobilePush registration check</title>' +
+            '<style>body{font-family:sans-serif;margin:2rem;max-width:90rem}table{border-collapse:collapse;margin:1rem 0}th,td{border:1px solid #ccc;padding:.3rem .5rem;text-align:left;font-size:.85rem}' +
+            '.note{padding:.6rem .8rem;border-left:4px solid #888;background:#f4f4f4;max-width:60rem}p,td,th,li,label{white-space:normal;overflow-wrap:anywhere}.ok{border-color:#2e844a}.warn{border-color:#dd7a01}.error{border-color:#ba0517}.small{font-size:.8rem;color:#555}input{padding:.3rem}</style></head>' +
+            '<body><h1>MobilePush registration check</h1>' +
+            content +
+            renderLinkScript() +
+            '</body></html>'
+        );
+    }
+
+    /**
+     * Builds the browser script that keeps the search term in the URL after "#", so the link to a search can be shared.
+     * That part of a URL is not sent to the server. The password is never part of the link.
+     * The tag names are split so that this server script does not end at the closing tag.
+     * @returns {string} the HTML of the script tag
+     */
+    function renderLinkScript() {
+        return (
+            '<scr' +
+            'ipt>(function(){' +
+            'var form=document.forms[0];if(!form){return;}' +
+            'var match=/[#&]q=([^&]*)/.exec(location.hash);' +
+            'var linked=match?decodeURIComponent(match[1]):"";' +
+            'var field=form.elements.q;' +
+            'if(field){' +
+            // search form: the URL follows what was searched
+            'history.replaceState(null,"",location.pathname+location.search+(field.value?"#q="+encodeURIComponent(field.value):""));' +
+            '}else if(linked){' +
+            // password form: carry the search of the link along, so it runs right after the password
+            'var hidden=document.createElement("input");hidden.type="hidden";hidden.name="q";hidden.value=linked;form.appendChild(hidden);' +
+            '}' +
+            '})();</scr' +
+            'ipt>'
+        );
+    }
+</script>

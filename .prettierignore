@@ -22,6 +22,10 @@ _includes/
 _layouts/
 **/*.html
 
+# …except the CloudPage code samples shown on guide pages. They are plain AMPscript/SSJS
+# sources without Liquid, formatted with prettier-plugin-sfmc.
+!code-samples/**/*.html
+
 # Content pages
 **/*.md
 **/*.markdown

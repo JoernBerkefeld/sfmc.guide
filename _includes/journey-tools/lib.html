@@ -1,4 +1,5 @@
-{% raw %}<script runat="server">
+{% raw %}
+<script runat="server">
     /* Journey Tools - shared server library (SSJS).
        Included first by every Journey Tools page via ContentBlockByKey.
        Values written as __JT_...__ are filled in by scripts/journey-tools-build.mjs.
@@ -10,7 +11,7 @@
          https://mateuszdabrowski.pl/docs/salesforce/marketing-cloud-engagement/ssjs/snippets/sfmc-cloud-page-apps/ */
     Platform.Load('core', '1.1.5');
 
-    var jtCfg = {
+    var jtConfig = {
         subdomain: '__JT_SUBDOMAIN__',
         mid: '__JT_MID__',
         /* test mode: no SFMC login; the page only opens with ?k=<testKey> and uses the
@@ -19,7 +20,9 @@
         testKey: '__JT_TEST_KEY__',
         s2sClientId: '__JT_S2S_CLIENT_ID__',
         s2sClientSecret: '__JT_S2S_CLIENT_SECRET__',
-        /* Installed Package > API Integration > Web App (redirect URIs = the CloudPage URLs) */
+        /*
+         * Installed Package > API Integration > Web App (redirect URIs = the CloudPage URLs)
+         */
         webClientId: '__JT_WEB_CLIENT_ID__',
         webClientSecret: '__JT_WEB_CLIENT_SECRET__',
         sessionDe: 'JourneyTools_Session',
@@ -31,41 +34,67 @@
         cacheMinutes: 15,
         maxVersions: 10
     };
-    var jtAuthBase = 'https://' + jtCfg.subdomain + '.auth.marketingcloudapis.com';
-    var jtRestBase = 'https://' + jtCfg.subdomain + '.rest.marketingcloudapis.com';
-    var jtProxy = null;
+    var jtAuthBase = 'https://' + jtConfig.subdomain + '.auth.marketingcloudapis.com';
+    var jtRestBase = 'https://' + jtConfig.subdomain + '.rest.marketingcloudapis.com';
+    /*
+     * Objects that are created once per page request and then used again (see jtGetProxy).
+     */
+    var jtShared = {};
 
-    function jtStr(value) {
-        if (value === null || typeof value == 'undefined') {
+    /**
+     * Turns any value into text. Empty values (null and undefined) become an empty text.
+     * @param {string|number|boolean|object|null|undefined} value the value to turn into text
+     * @returns {string} the value as text
+     */
+    function jtString(value) {
+        if (value === null || value === undefined) {
             return '';
         }
         return '' + value;
     }
 
+    /**
+     * Gives the current time.
+     * @returns {number} milliseconds since 1 January 1970
+     */
     function jtNow() {
         return new Date().getTime();
     }
 
+    /**
+     * Sends one HTTP request and returns the answer. It does not throw when the server answers
+     * with an error status.
+     * @param {string} method HTTP method, for example GET or POST
+     * @param {string} url full address to call
+     * @param {string} [token] access token for the Authorization header
+     * @param {string} [body] JSON text to send
+     * @param {string} [headerName] name of one extra request header
+     * @param {string} [headerValue] value of that extra request header
+     * @returns {object} status (number), text (answer body) and retryAfter (seconds, filled for status 429)
+     */
     function jtHttp(method, url, token, body, headerName, headerValue) {
-        var req = new Script.Util.HttpRequest(url);
-        req.emptyContentHandling = 0;
-        req.retries = 1;
-        req.continueOnError = true;
-        req.method = method;
+        var request = new Script.Util.HttpRequest(url);
+        request.emptyContentHandling = 0;
+        request.retries = 1;
+        request.continueOnError = true;
+        request.method = method;
         if (token) {
-            req.setHeader('Authorization', 'Bearer ' + token);
+            request.setHeader('Authorization', 'Bearer ' + token);
         }
         if (headerName) {
-            req.setHeader(headerName, headerValue);
+            request.setHeader(headerName, headerValue);
         }
         if (body) {
-            req.contentType = 'application/json';
-            req.postData = body;
+            request.contentType = 'application/json';
+            request.postData = body;
         }
-        var resp = req.send();
+        var resp = request.send();
         var out = { status: Number(resp.statusCode), text: String(resp.content), retryAfter: 0 };
         if (out.status == 429) {
-            /* response headers can only be read by enumerating them; each key reads "[Name, Value]" */
+            /*
+             * response headers can only be read by enumerating them; each key reads "[Name, Value]"
+             */
+            // eslint-disable-next-line sfmc/ssjs-require-hasownproperty -- the headers are a platform object, not a script object; a hasOwnProperty check could hide them
             for (var k in resp.headers) {
                 var pair = String(k);
                 if (pair.toLowerCase().indexOf('[retry-after,') == 0) {
@@ -76,60 +105,95 @@
         return out;
     }
 
-    /* Error text of a failed REST call; a 429 carries the wait time Marketing Cloud asked for. */
-    function jtFail(what, res) {
-        var text = what + ' failed with status ' + res.status;
-        if (res.status == 429) {
-            text += ' (retry after ' + (res.retryAfter || 0) + ' s)';
+    /**
+     * Builds the error for a failed REST call. For status 429 the text also holds the wait time
+     * that Marketing Cloud asked for.
+     * @param {string} what short name of the call, used at the start of the error text
+     * @param {object} response answer of jtHttp or jtRest
+     * @returns {Error} the error to throw
+     */
+    function jtFail(what, response) {
+        var text = what + ' failed with status ' + response.status;
+        if (response.status == 429) {
+            text += ' (retry after ' + (response.retryAfter || 0) + ' s)';
         }
         return new Error(text);
     }
 
+    /**
+     * Calls the Marketing Cloud REST API with the token of the session. A JSON answer is also
+     * returned as an object.
+     * @param {object} session the session of the user (see jtSessionLoad)
+     * @param {string} method HTTP method, for example GET or POST
+     * @param {string} path path of the REST route, starting with a slash
+     * @param {object} [bodyObject] object to send as JSON
+     * @param {string} [headerName] name of one extra request header
+     * @param {string} [headerValue] value of that extra request header
+     * @returns {object} answer of jtHttp plus data (the parsed JSON answer, empty when the answer is not JSON)
+     */
     function jtRest(session, method, path, bodyObject, headerName, headerValue) {
-        var body = bodyObject ? Platform.Function.Stringify(bodyObject) : null;
-        var res = jtHttp(method, jtRestBase + path, session.token, body, headerName, headerValue);
-        res.data = null;
-        if (res.text && (res.text.charAt(0) == '{' || res.text.charAt(0) == '[')) {
-            res.data = Platform.Function.ParseJSON(res.text + '');
+        var body = bodyObject ? Platform.Function.Stringify(bodyObject) : undefined;
+        var response = jtHttp(method, jtRestBase + path, session.token, body, headerName, headerValue);
+        response.data = undefined;
+        if (response.text && (response.text.charAt(0) == '{' || response.text.charAt(0) == '[')) {
+            response.data = Platform.Function.ParseJSON(response.text + '');
         }
-        return res;
+        return response;
     }
 
-    /* ---------- session + login ---------- */
+    /*
+     * ---------- session + login ----------
+     */
 
+    /**
+     * Asks Marketing Cloud for an access token. Throws an error when no token comes back.
+     * @param {object} payload token request without the client id and secret; both are added here
+     * @param {string} clientId client id of the installed package
+     * @param {string} clientSecret client secret of the installed package
+     * @returns {object} the token answer (access_token, expires_in and maybe refresh_token)
+     */
     function jtFetchToken(payload, clientId, clientSecret) {
         payload.client_id = clientId;
         payload.client_secret = clientSecret;
-        var res = jtHttp('POST', jtAuthBase + '/v2/token', null, Platform.Function.Stringify(payload));
-        var data = res.status == 200 ? Platform.Function.ParseJSON(res.text + '') : null;
+        var response = jtHttp('POST', jtAuthBase + '/v2/token', undefined, Platform.Function.Stringify(payload));
+        var data = response.status == 200 ? Platform.Function.ParseJSON(response.text + '') : undefined;
         if (!data || !data.access_token) {
-            throw new Error('Token request failed with status ' + res.status);
+            throw new Error('Token request failed with status ' + response.status);
         }
         return data;
     }
 
+    /**
+     * Reads one session from the session data extension.
+     * @param {string} sid id of the session (value of the cookie jt_sid)
+     * @returns {object|undefined} the session, or nothing when there is no such session
+     */
     function jtSessionLoad(sid) {
-        var rows = Platform.Function.LookupRows(jtCfg.sessionDe, 'sid', sid);
-        if (!rows || rows.length < 1) {
-            return null;
+        var rows = Platform.Function.LookupRows(jtConfig.sessionDe, 'sid', sid);
+        if (!(rows && rows.length > 0)) {
+            return undefined;
         }
         var row = rows[0];
         return {
-            sid: jtStr(row.sid),
-            csrf: jtStr(row.csrf),
-            secret: jtStr(row.secret),
-            mode: jtStr(row.mode),
-            token: jtStr(row.token),
-            refreshToken: jtStr(row.refreshToken),
-            tokenExpires: Number(jtStr(row.tokenExpires)),
-            sessionExpires: Number(jtStr(row.sessionExpires)),
-            userName: jtStr(row.userName)
+            sid: jtString(row.sid),
+            csrf: jtString(row.csrf),
+            secret: jtString(row.secret),
+            mode: jtString(row.mode),
+            token: jtString(row.token),
+            refreshToken: jtString(row.refreshToken),
+            tokenExpires: Number(jtString(row.tokenExpires)),
+            sessionExpires: Number(jtString(row.sessionExpires)),
+            userName: jtString(row.userName)
         };
     }
 
+    /**
+     * Writes one session to the session data extension. An existing row with the same id is replaced.
+     * @param {object} session the session to store
+     */
     function jtSessionSave(session) {
         Platform.Function.UpsertData(
-            jtCfg.sessionDe,
+            jtConfig.sessionDe,
             ['sid'],
             [session.sid],
             ['csrf', 'secret', 'mode', 'token', 'refreshToken', 'tokenExpires', 'sessionExpires', 'userName'],
@@ -146,45 +210,63 @@
         );
     }
 
+    /**
+     * Copies a new access token into the session and works out when it ends. The refresh token
+     * is only replaced when a new one came back.
+     * @param {object} session the session to change
+     * @param {object} tokenData the token answer of jtFetchToken
+     */
     function jtApplyToken(session, tokenData) {
-        session.token = jtStr(tokenData.access_token);
+        session.token = jtString(tokenData.access_token);
         if (tokenData.refresh_token) {
-            session.refreshToken = jtStr(tokenData.refresh_token);
+            session.refreshToken = jtString(tokenData.refresh_token);
         }
         session.tokenExpires = jtNow() + Number(tokenData.expires_in) * 1000;
     }
 
+    /**
+     * Gets a new access token for the session and saves the session. Throws an error when
+     * Marketing Cloud gives no token.
+     * @param {object} session the session whose token is too old
+     */
     function jtRefreshToken(session) {
-        var tokenData;
-        if (session.mode == 'test') {
-            tokenData = jtFetchToken(
-                { grant_type: 'client_credentials', account_id: jtCfg.mid },
-                jtCfg.s2sClientId,
-                jtCfg.s2sClientSecret
-            );
-        } else {
-            tokenData = jtFetchToken(
-                { grant_type: 'refresh_token', refresh_token: session.refreshToken, account_id: jtCfg.mid },
-                jtCfg.webClientId,
-                jtCfg.webClientSecret
-            );
-        }
+        var tokenData =
+            session.mode == 'test'
+                ? jtFetchToken(
+                      { grant_type: 'client_credentials', account_id: jtConfig.mid },
+                      jtConfig.s2sClientId,
+                      jtConfig.s2sClientSecret
+                  )
+                : jtFetchToken(
+                      { grant_type: 'refresh_token', refresh_token: session.refreshToken, account_id: jtConfig.mid },
+                      jtConfig.webClientId,
+                      jtConfig.webClientSecret
+                  );
         jtApplyToken(session, tokenData);
         jtSessionSave(session);
     }
 
-    function jtSessionCreate(mode, tokenData, userName) {
+    /**
+     * Creates a new session, saves it and sets the session cookie jt_sid.
+     * @param {string} mode "test" for test mode or "web" for a real login
+     * @param {object} tokenData the token answer of jtFetchToken
+     * @param {string} username name of the user, shown on the page
+     * @returns {object} the new session
+     */
+    function jtSessionCreate(mode, tokenData, username) {
         var session = {
             sid: Platform.Function.GUID() + Platform.Function.GUID(),
             csrf: Platform.Function.GUID(),
-            /* never sent to the browser; signs the data extension keys the session may read */
+            /*
+             * never sent to the browser; signs the data extension keys the session may read
+             */
             secret: Platform.Function.GUID() + Platform.Function.GUID(),
             mode: mode,
             token: '',
             refreshToken: '',
             tokenExpires: 0,
-            sessionExpires: jtNow() + jtCfg.sessionHours * 3600000,
-            userName: userName
+            sessionExpires: jtNow() + jtConfig.sessionHours * 3600000,
+            userName: username
         };
         jtApplyToken(session, tokenData);
         jtSessionSave(session);
@@ -192,8 +274,12 @@
         return session;
     }
 
+    /**
+     * Gives the address of the current page without its query string.
+     * @returns {string} the page address, starting with http
+     */
     function jtPageUrl() {
-        var url = jtStr(Platform.Request.RequestURL);
+        var url = jtString(Platform.Request.RequestURL);
         var cut = url.indexOf('?');
         if (cut >= 0) {
             url = url.substring(0, cut);
@@ -204,33 +290,63 @@
         return url;
     }
 
-    /* Signature that ties a data extension key to this session (see jtActionJourney / jtActionRows). */
+    /**
+     * Builds the signature that ties a data extension key to this session (see jtActionJourney
+     * and jtActionRows).
+     * @param {object} session the session of the user
+     * @param {string} deKey external key of the data extension
+     * @returns {string} SHA-256 hash of the session secret and the key
+     */
     function jtSign(session, deKey) {
         Platform.Variable.SetValue('@jtSignInput', session.secret + '|' + deKey);
-        /* the AMPscript delimiters are built from fragments so the page preprocessor leaves them alone */
+        /*
+         * the AMPscript delimiters are built from fragments so the page preprocessor leaves them alone
+         */
         // eslint-disable-next-line sfmc/ssjs-no-treatascontent-injection -- constant fragments only; the value travels in @jtSignInput
-        return jtStr(Platform.Function.TreatAsContent('%' + '%=SHA256(@jtSignInput)=%' + '%'));
+        return jtString(Platform.Function.TreatAsContent('%' + '%=SHA256(@jtSignInput)=%' + '%'));
     }
 
-    function jtTokenIsFresh(session) {
+    /**
+     * Tells whether the access token of the session is still good for at least two more minutes.
+     * @param {object} session the session of the user
+     * @returns {boolean} true when the token can still be used
+     */
+    function isJtTokenFresh(session) {
         return session.tokenExpires - 120000 > jtNow();
     }
 
-    /* Returns { ok: true, session } | { ok: false, error } | { redirect: url }. Fails closed. */
+    /**
+     * Checks who is calling and starts the login when needed. Fails closed: without a valid
+     * session nobody gets in.
+     * @param {boolean} isXhr true for a background request of the page, false for a page load
+     * @returns {object} { ok: true, session } or { ok: false, error } or { redirect: url }
+     */
     function jtAuth(isXhr) {
-        var sid = jtStr(Platform.Request.GetCookieValue('jt_sid'));
-        var wantedMode = jtCfg.testMode ? 'test' : 'web';
+        var sid = jtString(Platform.Request.GetCookieValue('jt_sid'));
+        var wantedMode = jtConfig.testMode ? 'test' : 'web';
+        /*
+         * ?logout=1 ends the session, for example to log in again after the package's permissions changed
+         */
+        if (!isXhr && jtString(Platform.Request.GetQueryStringParameter('logout')) == '1') {
+            if (sid) {
+                Platform.Function.DeleteData(jtConfig.sessionDe, ['sid'], [sid]);
+            }
+            Platform.Response.SetCookie('jt_sid', '', new Date(2000, 0, 1), true);
+            return { redirect: jtPageUrl() };
+        }
         if (sid) {
             var session = jtSessionLoad(sid);
             if (session && session.mode == wantedMode && session.sessionExpires > jtNow()) {
-                if (!jtTokenIsFresh(session)) {
+                if (!isJtTokenFresh(session)) {
                     try {
                         jtRefreshToken(session);
                     } catch (refreshError) {
-                        /* a parallel request may have used the refresh token already: take its result */
+                        /*
+                         * a parallel request may have used the refresh token already: take its result
+                         */
                         session = jtSessionLoad(sid);
-                        if (!session || !jtTokenIsFresh(session)) {
-                            session = null;
+                        if (!session || !isJtTokenFresh(session)) {
+                            session = undefined;
                         }
                     }
                 }
@@ -238,33 +354,33 @@
                     return { ok: true, session: session };
                 }
             } else if (session) {
-                Platform.Function.DeleteData(jtCfg.sessionDe, ['sid'], [sid]);
+                Platform.Function.DeleteData(jtConfig.sessionDe, ['sid'], [sid]);
             }
         }
         if (isXhr) {
             return { ok: false, error: 'Session expired. Reload the page.' };
         }
-        if (jtCfg.testMode) {
-            if (jtCfg.testKey.length < 24 || !jtCfg.s2sClientId || !jtCfg.s2sClientSecret) {
+        if (jtConfig.testMode) {
+            if (jtConfig.testKey.length < 24 || !jtConfig.s2sClientId || !jtConfig.s2sClientSecret) {
                 return { ok: false, error: 'Test mode is not configured.' };
             }
-            if (jtStr(Platform.Request.GetQueryStringParameter('k')) !== jtCfg.testKey) {
+            if (jtString(Platform.Request.GetQueryStringParameter('k')) !== jtConfig.testKey) {
                 return { ok: false, error: 'Access denied.' };
             }
             var testToken = jtFetchToken(
-                { grant_type: 'client_credentials', account_id: jtCfg.mid },
-                jtCfg.s2sClientId,
-                jtCfg.s2sClientSecret
+                { grant_type: 'client_credentials', account_id: jtConfig.mid },
+                jtConfig.s2sClientId,
+                jtConfig.s2sClientSecret
             );
             return { ok: true, session: jtSessionCreate('test', testToken, 'test mode') };
         }
-        if (!jtCfg.webClientId || !jtCfg.webClientSecret) {
+        if (!jtConfig.webClientId || !jtConfig.webClientSecret) {
             return { ok: false, error: 'Login is not configured.' };
         }
         var pageUrl = jtPageUrl();
-        var code = jtStr(Platform.Request.GetQueryStringParameter('code'));
+        var code = jtString(Platform.Request.GetQueryStringParameter('code'));
         if (!code) {
-            if (jtStr(Platform.Request.GetQueryStringParameter('error'))) {
+            if (jtString(Platform.Request.GetQueryStringParameter('error'))) {
                 return { ok: false, error: 'Login was refused by Marketing Cloud.' };
             }
             var newState = Platform.Function.GUID();
@@ -273,73 +389,95 @@
                 redirect:
                     jtAuthBase +
                     '/v2/authorize?response_type=code&client_id=' +
-                    encodeURIComponent(jtCfg.webClientId) +
+                    encodeURIComponent(jtConfig.webClientId) +
                     '&redirect_uri=' +
                     encodeURIComponent(pageUrl) +
                     '&state=' +
                     newState
             };
         }
-        var state = jtStr(Platform.Request.GetQueryStringParameter('state'));
-        var expected = jtStr(Platform.Request.GetCookieValue('jt_state'));
+        var state = jtString(Platform.Request.GetQueryStringParameter('state'));
+        var expected = jtString(Platform.Request.GetCookieValue('jt_state'));
         Platform.Response.SetCookie('jt_state', '', new Date(2000, 0, 1), true);
         if (!state || state !== expected) {
             return { ok: false, error: 'Login state mismatch. Open the page again.' };
         }
         var webToken = jtFetchToken(
-            { grant_type: 'authorization_code', code: code, redirect_uri: pageUrl, account_id: jtCfg.mid },
-            jtCfg.webClientId,
-            jtCfg.webClientSecret
+            { grant_type: 'authorization_code', code: code, redirect_uri: pageUrl, account_id: jtConfig.mid },
+            jtConfig.webClientId,
+            jtConfig.webClientSecret
         );
-        /* the token must belong to the business unit of this page: rows are read in the page's business unit */
-        var info = jtHttp('GET', jtAuthBase + '/v2/userinfo', jtStr(webToken.access_token), null);
-        var parsed = info.status == 200 ? Platform.Function.ParseJSON(info.text + '') : null;
+        /*
+         * the token must belong to the business unit of this page: rows are read in the page's business unit
+         */
+        var info = jtHttp('GET', jtAuthBase + '/v2/userinfo', jtString(webToken.access_token));
+        var parsed = info.status == 200 ? Platform.Function.ParseJSON(info.text + '') : undefined;
         if (!parsed || !parsed.user || !parsed.organization) {
             return { ok: false, error: 'Login failed: user details could not be read.' };
         }
-        if (jtStr(parsed.organization.member_id) !== jtCfg.mid) {
-            return { ok: false, error: 'Login failed: Marketing Cloud gave no access to the business unit of this page (MID ' + jtCfg.mid + ').' };
+        if (jtString(parsed.organization.member_id) !== jtConfig.mid) {
+            return {
+                ok: false,
+                error:
+                    'Login failed: Marketing Cloud gave no access to the business unit of this page (MID ' +
+                    jtConfig.mid +
+                    ').'
+            };
         }
-        jtSessionCreate('web', webToken, jtStr(parsed.user.name));
+        jtSessionCreate('web', webToken, jtString(parsed.user.name));
         return { redirect: pageUrl };
     }
 
-    /* ---------- cache (optional data extension) ---------- */
+    /*
+     * ---------- cache (optional data extension) ----------
+     */
 
     /* A value is stored as JSON, cut into pieces that fit a text field of 4000 characters.
        Row "<name>#n" holds the number of pieces, rows "<name>#0", "<name>#1", ... the pieces. */
     var jtCachePiece = 3500;
 
+    /**
+     * Reads a value from the cache data extension.
+     * @param {string} name name of the cached value
+     * @returns {object|undefined} the stored value, or nothing when it is missing, too old or there is no cache
+     */
     function jtCacheGet(name) {
         try {
-            var head = Platform.Function.LookupRows(jtCfg.cacheDe, 'cacheKey', name + '#n');
-            if (!head || head.length < 1 || Number(jtStr(head[0].expires)) < jtNow()) {
-                return null;
+            var head = Platform.Function.LookupRows(jtConfig.cacheDe, 'cacheKey', name + '#n');
+            if (!(head && head.length > 0) || Number(jtString(head[0].expires)) < jtNow()) {
+                return undefined;
             }
-            var pieces = Number(jtStr(head[0].payload));
+            var pieces = Number(jtString(head[0].payload));
             var text = '';
-            for (var i = 0; i < pieces; i++) {
-                var row = Platform.Function.LookupRows(jtCfg.cacheDe, 'cacheKey', name + '#' + i);
-                if (!row || row.length < 1) {
-                    return null;
+            for (var index = 0; index < pieces; index++) {
+                var row = Platform.Function.LookupRows(jtConfig.cacheDe, 'cacheKey', name + '#' + index);
+                if (!(row && row.length > 0)) {
+                    return undefined;
                 }
-                text += jtStr(row[0].payload);
+                text += jtString(row[0].payload);
             }
             return Platform.Function.ParseJSON(text + '');
         } catch (cacheError) {
-            /* no cache data extension: read live */
-            return null;
+            /*
+             * no cache data extension: read live
+             */
+            return undefined;
         }
     }
 
+    /**
+     * Stores a value in the cache data extension. Does nothing when that data extension is missing.
+     * @param {string} name name of the cached value
+     * @param {object} value the value to store; it is saved as JSON
+     */
     function jtCacheSet(name, value) {
         try {
             var text = Platform.Function.Stringify(value);
-            var expires = '' + (jtNow() + jtCfg.cacheMinutes * 60000);
+            var expires = '' + (jtNow() + jtConfig.cacheMinutes * 60000);
             var pieces = 0;
-            for (var at = 0; at < text.length; at += jtCachePiece) {
+            for (var at = 0, textLength = text.length; at < textLength; at += jtCachePiece) {
                 Platform.Function.UpsertData(
-                    jtCfg.cacheDe,
+                    jtConfig.cacheDe,
                     ['cacheKey'],
                     [name + '#' + pieces],
                     ['payload', 'expires'],
@@ -347,89 +485,127 @@
                 );
                 pieces++;
             }
-            Platform.Function.UpsertData(jtCfg.cacheDe, ['cacheKey'], [name + '#n'], ['payload', 'expires'], ['' + pieces, expires]);
+            Platform.Function.UpsertData(
+                jtConfig.cacheDe,
+                ['cacheKey'],
+                [name + '#n'],
+                ['payload', 'expires'],
+                ['' + pieces, expires]
+            );
         } catch (cacheError) {
-            /* no cache data extension: nothing to store */
+            /*
+             * no cache data extension: nothing to store
+             */
         }
     }
 
-    /* ---------- data helpers ---------- */
+    /*
+     * ---------- data helpers ----------
+     */
 
+    /**
+     * Gives the WSProxy object for SOAP calls in the business unit of this page. It is created
+     * on first use and then used again.
+     * @returns {object} the WSProxy object
+     */
     function jtGetProxy() {
-        if (!jtProxy) {
-            jtProxy = new Script.Util.WSProxy();
-            jtProxy.setClientId({ ID: Number(jtCfg.mid) });
+        if (!jtShared.proxy) {
+            jtShared.proxy = new Script.Util.WSProxy();
+            jtShared.proxy.setClientId({ ID: Number(jtConfig.mid) });
         }
-        return jtProxy;
+        return jtShared.proxy;
     }
 
+    /**
+     * Makes a field name easy to compare: lower case, and only letters and digits stay.
+     * @param {string} name the field name
+     * @returns {string} the simplified name
+     */
     function jtNormName(name) {
-        return jtStr(name)
+        return jtString(name)
             .toLowerCase()
             .replace(/[^a-z0-9]/g, '');
     }
 
+    /**
+     * Finds the first field whose name matches one of the given names. Earlier names win.
+     * @param {object[]} fields fields of a data extension, each with a name
+     * @param {string[]} names simplified names to look for (see jtNormName)
+     * @returns {string} the real name of the field, or an empty text when none matches
+     */
     function jtPickField(fields, names) {
-        var i, j;
-        for (j = 0; j < names.length; j++) {
-            for (i = 0; i < fields.length; i++) {
-                /* fields of Salesforce entry events are named "Object:Relation:Field" */
-                var full = jtStr(fields[i].name);
-                if (jtNormName(full) == names[j] || jtNormName(full.substring(full.lastIndexOf(':') + 1)) == names[j]) {
-                    return fields[i].name;
+        var fieldIndex, nameIndex;
+        var nameCount = names.length;
+        var fieldCount = fields.length;
+        for (nameIndex = 0; nameIndex < nameCount; nameIndex++) {
+            for (fieldIndex = 0; fieldIndex < fieldCount; fieldIndex++) {
+                /*
+                 * fields of Salesforce entry events are named "Object:Relation:Field"
+                 */
+                var full = jtString(fields[fieldIndex].name);
+                if (
+                    jtNormName(full) == names[nameIndex] ||
+                    jtNormName(full.substring(full.lastIndexOf(':') + 1)) == names[nameIndex]
+                ) {
+                    return fields[fieldIndex].name;
                 }
             }
         }
         return '';
     }
 
-    /* Name, key and fields of a data extension, plus the fields that hold key, email and names. */
+    /**
+     * Reads name, key and fields of a data extension. It also finds the fields that hold the
+     * contact key, the email address and the first and last name.
+     * @param {string} objectId ObjectID of the data extension
+     * @returns {object|null} the details, or null when the data extension is not found
+     */
     function jtDeMeta(objectId) {
         var proxy = jtGetProxy();
-        var res = proxy.retrieve(
+        var response = proxy.retrieve(
             'DataExtension',
             ['Name', 'CustomerKey', 'ObjectID', 'IsSendable', 'SendableDataExtensionField.Name'],
             { Property: 'ObjectID', SimpleOperator: 'equals', Value: objectId }
         );
-        if (!res || !res.Results || res.Results.length < 1) {
-            return null;
+        if (!(response && response.Results && response.Results.length > 0)) {
+            return undefined;
         }
-        var de = res.Results[0];
+        var de = response.Results[0];
         var meta = {
-            name: jtStr(de.Name),
-            key: jtStr(de.CustomerKey),
+            name: jtString(de.Name),
+            key: jtString(de.CustomerKey),
             fields: [],
             keyField: '',
             emailField: '',
             firstNameField: '',
             lastNameField: ''
         };
-        var fieldRes = proxy.retrieve('DataExtensionField', ['Name', 'FieldType', 'Ordinal'], {
+        var fieldResponse = proxy.retrieve('DataExtensionField', ['Name', 'FieldType', 'Ordinal'], {
             Property: 'DataExtension.CustomerKey',
             SimpleOperator: 'equals',
             Value: meta.key
         });
-        var i;
-        var list = fieldRes && fieldRes.Results ? fieldRes.Results : [];
-        for (i = 0; i < list.length; i++) {
+        var index, count;
+        var list = fieldResponse && fieldResponse.Results ? fieldResponse.Results : [];
+        for (index = 0, count = list.length; index < count; index++) {
             meta.fields.push({
-                name: jtStr(list[i].Name),
-                type: jtStr(list[i].FieldType),
-                ordinal: Number(jtStr(list[i].Ordinal))
+                name: jtString(list[index].Name),
+                type: jtString(list[index].FieldType),
+                ordinal: Number(jtString(list[index].Ordinal))
             });
         }
         meta.fields.sort(function (a, b) {
             return a.ordinal - b.ordinal;
         });
         if (de.SendableDataExtensionField) {
-            meta.keyField = jtStr(de.SendableDataExtensionField.Name);
+            meta.keyField = jtString(de.SendableDataExtensionField.Name);
         }
         if (!meta.keyField) {
             meta.keyField = jtPickField(meta.fields, ['subscriberkey', 'contactkey', 'contactid', 'subscriberid']);
         }
-        for (i = 0; i < meta.fields.length; i++) {
-            if (meta.fields[i].type == 'EmailAddress') {
-                meta.emailField = meta.fields[i].name;
+        for (index = 0, count = meta.fields.length; index < count; index++) {
+            if (meta.fields[index].type == 'EmailAddress') {
+                meta.emailField = meta.fields[index].name;
                 break;
             }
         }
@@ -441,35 +617,52 @@
         return meta;
     }
 
+    /**
+     * Reads one CSV field that is wrapped in double quotes. Two double quotes in a row stand
+     * for one double quote inside the field.
+     * @param {string} text the whole CSV text
+     * @param {number} start position right after the opening double quote
+     * @returns {object} field (the text of the field) and next (position right after the closing double quote)
+     */
+    function jtCsvQuoted(text, start) {
+        var field = '';
+        var index = start;
+        var quote;
+        while (true) {
+            quote = text.indexOf('"', index);
+            if (quote < 0) {
+                field += text.substring(index);
+                return { field: field, next: text.length };
+            }
+            field += text.substring(index, quote);
+            if (text.charAt(quote + 1) == '"') {
+                field += '"';
+                index = quote + 2;
+            } else {
+                return { field: field, next: quote + 1 };
+            }
+        }
+    }
+
+    /**
+     * Splits CSV text into rows and fields. Fields in double quotes may hold commas and line breaks.
+     * @param {string} text the CSV text
+     * @returns {string[][]} the rows, each a list of field texts
+     */
     function jtCsv(text) {
         var rows = [];
         var row = [];
-        var i = 0;
+        var index = 0;
         var n = text.length;
-        var field, quote, comma, newline, end, next;
-        while (i < n) {
-            if (text.charAt(i) == '"') {
-                field = '';
-                i++;
-                while (true) {
-                    quote = text.indexOf('"', i);
-                    if (quote < 0) {
-                        field += text.substring(i);
-                        i = n;
-                        break;
-                    }
-                    field += text.substring(i, quote);
-                    if (text.charAt(quote + 1) == '"') {
-                        field += '"';
-                        i = quote + 2;
-                    } else {
-                        i = quote + 1;
-                        break;
-                    }
-                }
+        var field, quoted, comma, newline, end, next;
+        while (index < n) {
+            if (text.charAt(index) == '"') {
+                quoted = jtCsvQuoted(text, index + 1);
+                field = quoted.field;
+                index = quoted.next;
             } else {
-                comma = text.indexOf(',', i);
-                newline = text.indexOf('\n', i);
+                comma = text.indexOf(',', index);
+                newline = text.indexOf('\n', index);
                 end = n;
                 if (comma >= 0 && comma < end) {
                     end = comma;
@@ -477,26 +670,26 @@
                 if (newline >= 0 && newline < end) {
                     end = newline;
                 }
-                field = text.substring(i, end);
+                field = text.substring(index, end);
                 if (field.length > 0 && field.charAt(field.length - 1) == '\r') {
                     field = field.substring(0, field.length - 1);
                 }
-                i = end;
+                index = end;
             }
             row.push(field);
-            next = text.charAt(i);
+            next = text.charAt(index);
             if (next == ',') {
-                i++;
-                if (i >= n) {
+                index++;
+                if (index >= n) {
                     row.push('');
                 }
                 continue;
             }
             if (next == '\r') {
-                i++;
+                index++;
             }
-            if (text.charAt(i) == '\n') {
-                i++;
+            if (text.charAt(index) == '\n') {
+                index++;
             }
             rows.push(row);
             row = [];
@@ -507,169 +700,231 @@
         return rows;
     }
 
-    /* ---------- actions (one small unit of work each; the browser drives the loops) ---------- */
+    /*
+     * ---------- actions (one small unit of work each; the browser drives the loops) ----------
+     */
 
-    /* One page of running journeys. */
+    /**
+     * Action "journeys": reads one page of running journeys.
+     * @param {object} session the session of the user
+     * @param {object} p payload from the browser: page (page number), fresh (true skips the cache)
+     * @returns {object} page, count (number of all journeys), items (the journeys of this page), ageSeconds (how long ago they were read) and keptMinutes (how long the cache keeps them)
+     */
     function jtActionJourneys(session, p) {
         var page = Number(p.page) || 1;
-        var cached = p.fresh ? null : jtCacheGet('journeys:' + page);
+        var cached = p.fresh ? undefined : jtCacheGet('journeys:' + page);
         if (cached) {
-            return cached;
+            return jtWithAge(cached);
         }
-        var res = jtRest(
+        var response = jtRest(
             session,
             'GET',
             '/interaction/v1/interactions?status=Published&mostRecentVersionOnly=false&$pageSize=50&$page=' + page
         );
-        if (res.status != 200 || !res.data) {
-            throw jtFail('Journey list', res);
+        if (response.status != 200 || !response.data) {
+            throw jtFail('Journey list', response);
         }
-        var items = res.data.items || [];
+        var items = response.data.items || [];
         var out = [];
-        for (var i = 0; i < items.length; i++) {
+        for (var index = 0, count = items.length; index < count; index++) {
             out.push({
-                id: jtStr(items[i].id),
-                key: jtStr(items[i].key),
-                name: jtStr(items[i].name),
-                version: Number(items[i].version),
-                type: jtStr(items[i].definitionType)
+                id: jtString(items[index].id),
+                key: jtString(items[index].key),
+                name: jtString(items[index].name),
+                version: Number(items[index].version),
+                type: jtString(items[index].definitionType)
             });
         }
-        var result = { page: page, count: Number(res.data.count), items: out };
+        var result = { page: page, count: Number(response.data.count), items: out, readAt: jtNow() };
         jtCacheSet('journeys:' + page, result);
-        return result;
+        return jtWithAge(result);
     }
 
-    /* One journey: email activities, entry source and its data extension, version ids. */
+    /**
+     * Adds to an answer how old its data is, so the page can tell the user.
+     * @param {object} value an answer with readAt, the time (in ms) it was read from Marketing Cloud
+     * @returns {object} the same answer with ageSeconds and keptMinutes
+     */
+    function jtWithAge(value) {
+        value.ageSeconds = value.readAt ? Math.floor((jtNow() - value.readAt) / 1000) : 0;
+        value.keptMinutes = jtConfig.cacheMinutes;
+        return value;
+    }
+
+    /**
+     * Action "journey": gives one journey with its email activities, its entry source, the data
+     * extension of that entry source and its version ids. Uses the cache when it can.
+     * @param {object} session the session of the user
+     * @param {object} p payload from the browser: key, version, withVersions (true adds older versions), fresh (true skips the cache)
+     * @returns {object} the journey (see jtReadJourney) with ageSeconds and keptMinutes; its data extension also gets the signature sig
+     */
     function jtActionJourney(session, p) {
-        var cacheName = 'journey:' + jtStr(p.key) + ':' + Number(p.version) + ':' + (p.withVersions ? 1 : 0);
-        var out = p.fresh ? null : jtCacheGet(cacheName);
+        var cacheName = 'journey:' + jtString(p.key) + ':' + Number(p.version) + ':' + (p.withVersions ? 1 : 0);
+        var out = p.fresh ? undefined : jtCacheGet(cacheName);
         if (!out) {
             out = jtReadJourney(session, p);
+            out.readAt = jtNow();
             jtCacheSet(cacheName, out);
         }
-        /* the signature belongs to this session, so it is never part of the cached value */
+        jtWithAge(out);
+        /*
+         * the signature belongs to this session, so it is never part of the cached value
+         */
         if (out.entry && out.entry.de) {
             out.entry.de.sig = jtSign(session, out.entry.de.key);
         }
         return out;
     }
 
+    /**
+     * Reads one journey over REST: its email activities, its entry source, the data extension
+     * of that entry source and its version ids.
+     * @param {object} session the session of the user
+     * @param {object} p payload from the browser: key, version, withVersions (true adds older versions)
+     * @returns {object} id, key, name, version, versionIds, emails, entryType and entry
+     */
     function jtReadJourney(session, p) {
-        var path = '/interaction/v1/interactions/key:' + encodeURIComponent(jtStr(p.key));
-        /* read the running version: the newest version of a journey can be a draft */
-        var res = jtRest(session, 'GET', path + '?extras=activities&versionNumber=' + Number(p.version));
-        if (res.status != 200 || !res.data) {
-            throw jtFail('Journey read', res);
+        var path = '/interaction/v1/interactions/key:' + encodeURIComponent(jtString(p.key));
+        /*
+         * read the running version: the newest version of a journey can be a draft
+         */
+        var response = jtRest(session, 'GET', path + '?extras=activities&versionNumber=' + Number(p.version));
+        if (response.status != 200 || !response.data) {
+            throw jtFail('Journey read', response);
         }
-        var j = res.data;
+        var journey = response.data;
         var out = {
-            id: jtStr(j.id),
-            key: jtStr(j.key),
-            name: jtStr(j.name),
-            version: Number(j.version),
-            /* journey history names a journey version by its definitionId; id is the same for all versions */
-            versionIds: [jtStr(j.definitionId)],
+            id: jtString(journey.id),
+            key: jtString(journey.key),
+            name: jtString(journey.name),
+            version: Number(journey.version),
+            /*
+             * journey history names a journey version by its definitionId; id is the same for all versions
+             */
+            versionIds: [jtString(journey.definitionId)],
             emails: [],
-            entryType: '',
-            entry: null
+            entryType: ''
         };
-        var i;
-        var acts = j.activities || [];
-        for (i = 0; i < acts.length; i++) {
-            if (jtStr(acts[i].type).toUpperCase() == 'EMAILV2') {
-                out.emails.push({ id: jtStr(acts[i].id), name: jtStr(acts[i].name) });
+        var acts = journey.activities || [];
+        for (var index = 0, count = acts.length; index < count; index++) {
+            if (jtString(acts[index].type).toUpperCase() == 'EMAILV2') {
+                out.emails.push({ id: jtString(acts[index].id), name: jtString(acts[index].name) });
             }
         }
-        var trigger = j.triggers && j.triggers.length > 0 ? j.triggers[0] : null;
+        var trigger = journey.triggers && journey.triggers.length > 0 ? journey.triggers[0] : undefined;
         var eventKey = '';
         if (trigger) {
-            out.entryType = jtStr(trigger.type);
+            out.entryType = jtString(trigger.type);
             if (trigger.metaData) {
-                eventKey = jtStr(trigger.metaData.eventDefinitionKey);
+                eventKey = jtString(trigger.metaData.eventDefinitionKey);
             }
         }
         if (eventKey) {
-            var ev = jtRest(session, 'GET', '/interaction/v1/eventDefinitions/key:' + encodeURIComponent(eventKey));
-            if (ev.status == 200 && ev.data) {
+            var eventResponse = jtRest(
+                session,
+                'GET',
+                '/interaction/v1/eventDefinitions/key:' + encodeURIComponent(eventKey)
+            );
+            if (eventResponse.status == 200 && eventResponse.data) {
                 out.entry = {
                     eventKey: eventKey,
-                    eventName: jtStr(ev.data.name),
-                    eventType: jtStr(ev.data.type),
-                    deName: jtStr(ev.data.dataExtensionName),
-                    de: null
+                    eventName: jtString(eventResponse.data.name),
+                    eventType: jtString(eventResponse.data.type),
+                    deName: jtString(eventResponse.data.dataExtensionName)
                 };
-                if (ev.data.dataExtensionId) {
-                    out.entry.de = jtDeMeta(jtStr(ev.data.dataExtensionId));
+                if (eventResponse.data.dataExtensionId) {
+                    out.entry.de = jtDeMeta(jtString(eventResponse.data.dataExtensionId));
                 }
             }
         }
         if (p.withVersions) {
-            var oldest = out.version - jtCfg.maxVersions + 1;
+            var oldest = out.version - jtConfig.maxVersions + 1;
             if (oldest < 1) {
                 oldest = 1;
             }
-            for (i = out.version - 1; i >= oldest; i--) {
-                var older = jtRest(session, 'GET', path + '?versionNumber=' + i);
+            for (var versionNumber = out.version - 1; versionNumber >= oldest; versionNumber--) {
+                var older = jtRest(session, 'GET', path + '?versionNumber=' + versionNumber);
                 if (older.status == 200 && older.data && older.data.definitionId) {
-                    out.versionIds.push(jtStr(older.data.definitionId));
+                    out.versionIds.push(jtString(older.data.definitionId));
                 }
             }
         }
         return out;
     }
 
-    /* One batch of data extension rows; filter by one field (equals / IN) or continue a batch. */
+    /**
+     * Action "rows": reads one batch of data extension rows. It can filter by one field (one
+     * value or a list of values) or continue an earlier batch.
+     * @param {object} session the session of the user
+     * @param {object} p payload from the browser: deKey, sig (signature from the journey action), cols (field names), field and values (filter), requestId (continues a batch)
+     * @returns {object} rows, more (true when another batch waits) and requestId (to continue with)
+     */
     function jtActionRows(session, p) {
-        /* only data extensions that the journey action handed to this session can be read */
-        if (!session.secret || !p.sig || jtStr(p.sig) !== jtSign(session, jtStr(p.deKey))) {
+        /*
+         * only data extensions that the journey action handed to this session can be read
+         */
+        if (!session.secret || !p.sig || jtString(p.sig) !== jtSign(session, jtString(p.deKey))) {
             throw new Error('This data extension was not opened through a journey.');
         }
         var proxy = jtGetProxy();
-        var objectType = 'DataExtensionObject[' + jtStr(p.deKey) + ']';
-        var res;
+        var objectType = 'DataExtensionObject[' + jtString(p.deKey) + ']';
+        var response;
         if (p.requestId) {
-            /* getNextBatch fails for long data extension keys ("Data extension does not exist: <key cut off>") */
-            res = proxy.retrieve(objectType, p.cols, null, { BatchSize: 2500 }, { ContinueRequest: jtStr(p.requestId) });
+            /*
+             * getNextBatch fails for long data extension keys ("Data extension does not exist: <key cut off>")
+             */
+            response = proxy.retrieve(
+                objectType,
+                p.cols,
+                // eslint-disable-next-line unicorn/no-null -- WSProxy takes null for "no filter"; the argument cannot be left out because two more follow
+                null,
+                { BatchSize: 2500 },
+                { ContinueRequest: jtString(p.requestId) }
+            );
         } else if (p.field && p.values && p.values.length > 0) {
-            var filter = { Property: jtStr(p.field), SimpleOperator: 'equals', Value: p.values[0] };
+            var filter = { Property: jtString(p.field), SimpleOperator: 'equals', Value: p.values[0] };
             if (p.values.length > 1) {
-                filter = { Property: jtStr(p.field), SimpleOperator: 'IN', Value: p.values };
+                filter = { Property: jtString(p.field), SimpleOperator: 'IN', Value: p.values };
             }
-            res = proxy.retrieve(objectType, p.cols, filter);
+            response = proxy.retrieve(objectType, p.cols, filter);
         } else {
-            res = proxy.retrieve(objectType, p.cols);
+            response = proxy.retrieve(objectType, p.cols);
         }
-        if (!res || (jtStr(res.Status) != 'OK' && jtStr(res.Status) != 'MoreDataAvailable')) {
-            throw new Error('Row read failed: ' + (res ? jtStr(res.Status) : 'no response'));
+        if (!response || (jtString(response.Status) != 'OK' && jtString(response.Status) != 'MoreDataAvailable')) {
+            throw new Error('Row read failed: ' + (response ? jtString(response.Status) : 'no response'));
         }
         var rows = [];
-        var list = res.Results || [];
-        for (var i = 0; i < list.length; i++) {
-            var props = list[i].Properties || [];
+        var list = response.Results || [];
+        for (var index = 0, count = list.length; index < count; index++) {
+            var properties = list[index].Properties || [];
             var row = {};
-            for (var k = 0; k < props.length; k++) {
-                row[jtStr(props[k].Name)] = jtStr(props[k].Value);
+            for (var k = 0, propertyCount = properties.length; k < propertyCount; k++) {
+                row[jtString(properties[k].Name)] = jtString(properties[k].Value);
             }
             rows.push(row);
         }
-        return { rows: rows, more: res.HasMoreRows ? true : false, requestId: jtStr(res.RequestID) };
+        return { rows: rows, more: response.HasMoreRows ? true : false, requestId: jtString(response.RequestID) };
     }
 
-    /* One slice of journey history (last 30 days are kept by Marketing Cloud). */
+    /**
+     * Action "history": reads one slice of journey history. Marketing Cloud keeps the last 30 days.
+     * @param {object} session the session of the user
+     * @param {object} p payload from the browser: columns (comma-separated list), start, end and the optional filter lists definitionIds, contactKeys, activityTypes and statuses
+     * @returns {object} columns (the header row) and rows (the data rows)
+     */
     function jtActionHistory(session, p) {
-        var columns = jtStr(p.columns);
+        var columns = jtString(p.columns);
         if (!columns || columns.replace(/[A-Za-z.,]/g, '') != '') {
             throw new Error('Invalid column list');
         }
-        var body = { start: jtStr(p.start), end: jtStr(p.end) };
+        var body = { start: jtString(p.start), end: jtString(p.end) };
         var names = ['definitionIds', 'contactKeys', 'activityTypes', 'statuses'];
-        for (var i = 0; i < names.length; i++) {
-            if (p[names[i]] && p[names[i]].length > 0) {
-                body[names[i]] = p[names[i]];
+        for (var index = 0, count = names.length; index < count; index++) {
+            if (p[names[index]] && p[names[index]].length > 0) {
+                body[names[index]] = p[names[index]];
             }
         }
-        var res = jtHttp(
+        var response = jtHttp(
             'POST',
             jtRestBase + '/interaction/v1/interactions/journeyhistory/download?format=csv&columns=' + columns,
             session.token,
@@ -677,36 +932,39 @@
             'x-direct-pipe',
             'true'
         );
-        if (res.status != 200) {
-            if (res.status == 429) {
-                throw jtFail('Journey history', res);
+        if (response.status != 200) {
+            if (response.status == 429) {
+                throw jtFail('Journey history', response);
             }
-            throw new Error('Journey history failed with status ' + res.status + ': ' + res.text.substring(0, 300));
+            throw new Error(
+                'Journey history failed with status ' + response.status + ': ' + response.text.substring(0, 300)
+            );
         }
-        var table = jtCsv(res.text);
+        var table = jtCsv(response.text);
         var header = table.length > 0 ? table.shift() : [];
         return { columns: header, rows: table };
     }
 
-    /* Entry point: answers an XHR (form field "action") or prepares the HTML page. */
+    /**
+     * Entry point of every Journey Tools page. It answers a background request (form field
+     * "action") with JSON, or it prepares the HTML page.
+     */
     function jtRun() {
-        var action = jtStr(Platform.Request.GetFormField('action'));
+        var action = jtString(Platform.Request.GetFormField('action'));
         var auth;
         try {
             auth = jtAuth(action ? true : false);
         } catch (authError) {
-            auth = { ok: false, error: jtStr(authError.message || authError) };
+            auth = { ok: false, error: jtString(authError.message || authError) };
         }
         if (action) {
             Platform.Variable.SetValue('@jtSkipHtml', '1');
             var out;
             if (!auth.ok) {
                 out = { ok: false, relogin: true, error: auth.error };
-            } else if (jtStr(Platform.Request.GetFormField('csrf')) !== auth.session.csrf) {
-                out = { ok: false, error: 'Invalid request token. Reload the page.' };
-            } else {
+            } else if (jtString(Platform.Request.GetFormField('csrf')) === auth.session.csrf) {
                 try {
-                    var p = Platform.Function.ParseJSON(jtStr(Platform.Request.GetFormField('payload')) + '') || {};
+                    var p = Platform.Function.ParseJSON(jtString(Platform.Request.GetFormField('payload')) + '') || {};
                     if (action == 'journeys') {
                         out = { ok: true, data: jtActionJourneys(auth.session, p) };
                     } else if (action == 'journey') {
@@ -719,26 +977,32 @@
                         out = { ok: false, error: 'Unknown action' };
                     }
                 } catch (actionError) {
-                    out = { ok: false, error: jtStr(actionError.message || actionError) };
+                    out = { ok: false, error: jtString(actionError.message || actionError) };
                 }
+            } else {
+                out = { ok: false, error: 'Invalid request token. Reload the page.' };
             }
             Platform.Response.Write('@@JT_BEGIN@@' + Platform.Function.Stringify(out) + '@@JT_END@@');
             return;
         }
         if (auth.redirect) {
-            /* outside of any try block: a redirect inside try ends up in its catch */
+            /*
+             * outside of any try block: a redirect inside try ends up in its catch
+             */
             Platform.Variable.SetValue('@jtSkipHtml', '1');
             Platform.Response.Redirect(auth.redirect, false);
             return;
         }
         if (!auth.ok) {
             Platform.Variable.SetValue('@jtSkipHtml', '1');
-            Platform.Response.Write('<!doctype html><title>Journey Tools</title><p>' + jtStr(auth.error).replace(/[<>&"']/g, '') + '</p>');
+            Platform.Response.Write(
+                '<!doctype html><title>Journey Tools</title><p>' + jtString(auth.error).replace(/[<>&"']/g, '') + '</p>'
+            );
             return;
         }
         Platform.Variable.SetValue('@jtCsrf', auth.session.csrf);
         Platform.Variable.SetValue('@jtUser', auth.session.userName.replace(/[<>&"']/g, ''));
-        Platform.Variable.SetValue('@jtTestMode', jtCfg.testMode ? '1' : '0');
+        Platform.Variable.SetValue('@jtTestMode', jtConfig.testMode ? '1' : '0');
     }
 </script>
 {% endraw %}

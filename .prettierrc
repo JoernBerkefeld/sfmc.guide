@@ -9,6 +9,16 @@
       "options": {
         "tabWidth": 4
       }
+    },
+    {
+      "files": "code-samples/**/*.html",
+      "options": {
+        "plugins": [
+          "prettier-plugin-sfmc"
+        ],
+        "tabWidth": 4,
+        "printWidth": 120
+      }
     }
   ]
 }

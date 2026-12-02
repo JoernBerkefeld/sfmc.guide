@@ -1,0 +1,764 @@
+%%= ContentBlockByKey('JourneyTools_Lib') =%%
+<script runat="server">
+    jtRun();
+</script>
+%%[
+    if @jtSkipHtml != '1' then
+]%%<!doctype html>
+<html lang="en" data-jt-csrf="%%= v(@jtCsrf) =%%">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="robots" content="noindex, nofollow" />
+        <title>Journey lookup</title>
+        %%= ContentBlockByKey('JourneyTools_Client') =%%
+    </head>
+    <body>
+        <header>
+            <h1>Journey lookup</h1>
+            <span class="jt-user">%%= v(@jtUser) =%%</span>
+        </header>
+        %%[
+            if @jtTestMode == '1' then
+        ]%%
+        <div class="jt-banner">Test mode: this page is not protected by a Marketing Cloud login.</div>
+        %%[
+            endif
+        ]%%
+        <main>
+            <div class="jt-tabs" role="tablist">
+                <button type="button" role="tab" id="tabJourney" aria-selected="true">Who entered a journey</button>
+                <button type="button" role="tab" id="tabContact" aria-selected="false">Journeys of a contact</button>
+            </div>
+
+            <section id="panelJourney">
+                <form class="jt-form" id="formJourney">
+                    <label
+                        >Running journey
+                        <select id="journeySelect" required></select
+                    ></label>
+                    <label
+                        >Filter loaded rows <input id="rowFilter" type="search" placeholder="key, email or name"
+                    /></label>
+                    <button class="jt-go" type="submit">Show contacts</button>
+                    <button
+                        class="jt-plain"
+                        type="button"
+                        id="reloadJourneys"
+                        title="Journeys are kept for up to 15 minutes to save requests. This reads the latest list from Marketing Cloud, and every journey you open afterwards is read fresh too."
+                    >
+                        Reload journey list
+                    </button>
+                    <button class="jt-plain" type="button" id="stopJourney" hidden>Stop loading</button>
+                    <button class="jt-plain" type="button" id="exportJourney" hidden>Download CSV</button>
+                </form>
+            </section>
+
+            <section id="panelContact" hidden>
+                <form class="jt-form" id="formContact">
+                    <label>Email address or subscriber key <input id="contactTerm" required /></label>
+                    <label
+                        >Search by
+                        <select id="contactBy">
+                            <option value="auto">Detect automatically</option>
+                            <option value="email">Email address</option>
+                            <option value="key">Subscriber key</option>
+                        </select>
+                    </label>
+                    <button class="jt-go" type="submit">Find journeys</button>
+                    <button class="jt-plain" type="button" id="exportContact" hidden>Download CSV</button>
+                </form>
+            </section>
+
+            <div class="jt-status" id="status" role="status"></div>
+            <div class="jt-note" id="note" hidden></div>
+            <div class="jt-pager" id="pager" hidden>
+                <button class="jt-plain" type="button" id="prevPage">Previous</button>
+                <span id="pageInfo"></span>
+                <button class="jt-plain" type="button" id="nextPage">Next</button>
+            </div>
+            <div class="jt-tablewrap" id="result" hidden></div>
+        </main>
+
+        <script>
+            (function () {
+                /** Marketing Cloud keeps journey history for 30 days. */
+                var HISTORY_DAYS = 30;
+                /** Rows per table page. Also the number of contact keys in one row lookup. */
+                var PAGE_SIZE = 50;
+                /**
+                 * Finds an element of this page by its id.
+                 *
+                 * @param {string} id The id of the element.
+                 * @returns {HTMLElement} The element.
+                 */
+                var $ = function (id) {
+                    return document.getElementById(id);
+                };
+                /** Element that shows the status text. */
+                var statusEl = $('status');
+                /** Journey details already read, by journey key (without version ids). */
+                var details = {};
+                /** The running journeys of the select box. */
+                var journeys = [];
+                /**
+                 * What is on screen: all rows, the columns, the page number, the filter text and the
+                 * history read that may still run.
+                 */
+                var view = { rows: [], columns: [], page: 0, filter: '', history: null };
+                /** True after a click on "Stop loading". */
+                var stopRequested = false;
+
+                /**
+                 * Shows a text in the note box. Without a text the box is hidden.
+                 *
+                 * @param {string} [text] The text to show.
+                 * @returns {void}
+                 */
+                function note(text) {
+                    $('note').textContent = text || '';
+                    $('note').hidden = !text;
+                }
+
+                /**
+                 * Gives the rows that match the filter text in any column.
+                 *
+                 * @returns {Array<object>} The matching rows, or all rows when no filter is set.
+                 */
+                function filteredRows() {
+                    if (!view.filter) {
+                        return view.rows;
+                    }
+                    var needle = view.filter.toLowerCase();
+                    return view.rows.filter(function (r) {
+                        return view.columns.some(function (c) {
+                            return (
+                                String(r[c.key] || '')
+                                    .toLowerCase()
+                                    .indexOf(needle) >= 0
+                            );
+                        });
+                    });
+                }
+
+                /**
+                 * Gives the rows of the current page and updates the pager.
+                 *
+                 * @returns {Array<object>} The rows to show on this page.
+                 */
+                function pageRows() {
+                    var rows = filteredRows();
+                    var pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+                    if (view.page >= pages) {
+                        view.page = pages - 1;
+                    }
+                    $('pager').hidden = rows.length <= PAGE_SIZE;
+                    $('pageInfo').textContent =
+                        'Page ' + (view.page + 1) + ' of ' + pages + ' (' + rows.length + ' rows)';
+                    $('prevPage').disabled = view.page === 0;
+                    $('nextPage').disabled = view.page >= pages - 1;
+                    return rows.slice(view.page * PAGE_SIZE, (view.page + 1) * PAGE_SIZE);
+                }
+
+                /**
+                 * Shows the current page of the rows as a table.
+                 *
+                 * @returns {void}
+                 */
+                function render() {
+                    JT.table($('result'), view.columns, pageRows());
+                    $('result').hidden = false;
+                }
+
+                /**
+                 * Clears the result and hides the table, the pager and the download buttons.
+                 *
+                 * @returns {void}
+                 */
+                function reset() {
+                    // the row filter belongs to the journey tab only
+                    view = {
+                        rows: [],
+                        columns: [],
+                        page: 0,
+                        filter: $('panelJourney').hidden ? '' : $('rowFilter').value.trim(),
+                        history: null
+                    };
+                    $('result').hidden = true;
+                    $('pager').hidden = true;
+                    $('exportJourney').hidden = true;
+                    $('exportContact').hidden = true;
+                    note('');
+                }
+
+                /**
+                 * Switches between the two tabs and clears the result.
+                 *
+                 * @param {boolean} journeyTab True for "Who entered a journey", false for "Journeys of a contact".
+                 * @returns {void}
+                 */
+                function selectTab(journeyTab) {
+                    $('tabJourney').setAttribute('aria-selected', journeyTab ? 'true' : 'false');
+                    $('tabContact').setAttribute('aria-selected', journeyTab ? 'false' : 'true');
+                    $('panelJourney').hidden = !journeyTab;
+                    $('panelContact').hidden = journeyTab;
+                    reset();
+                    JT.status(statusEl, '');
+                    JT.writeState({ view: journeyTab ? '' : 'contact' });
+                }
+
+                /**
+                 * Puts what is on screen into the URL, so the link can be shared.
+                 *
+                 * @returns {void}
+                 */
+                function linkJourney() {
+                    JT.writeState({ journey: $('journeySelect').value, filter: $('rowFilter').value.trim() });
+                }
+
+                /**
+                 * Sorts history rows into groups. Each group counts the entry events (history rows of the entry
+                 * source) and keeps the latest entry and the latest row.
+                 *
+                 * @param {Array<Object<string, string>>} historyRows Rows of the journey history.
+                 * @param {function(Object<string, string>): string} groupKey Gives the group id of a row.
+                 * @param {Object<string, object>} [groups] Groups found so far. New rows are added to them.
+                 * @returns {Object<string, object>} The groups by group id.
+                 */
+                function summarize(historyRows, groupKey, groups) {
+                    groups = groups || {};
+                    historyRows.forEach(function (h) {
+                        var id = groupKey(h);
+                        var time = Date.parse(h.TransactionTime) || 0;
+                        var g = groups[id];
+                        if (!g) {
+                            g = groups[id] = {
+                                any: h,
+                                entries: 0,
+                                entered: null,
+                                enteredTime: 0,
+                                last: h,
+                                lastTime: time
+                            };
+                        }
+                        if (String(h.ActivityType).toLowerCase() === 'trigger') {
+                            g.entries++;
+                            if (time >= g.enteredTime) {
+                                g.entered = h;
+                                g.enteredTime = time;
+                            }
+                        }
+                        if (time >= g.lastTime) {
+                            g.last = h;
+                            g.lastTime = time;
+                        }
+                    });
+                    return groups;
+                }
+
+                /**
+                 * Writes the history values of one group into a table row.
+                 *
+                 * @param {object} row The table row to fill.
+                 * @param {object} [g] The history group of this row, if there is one.
+                 * @param {boolean} complete True when all days of the history were read. Before that, missing
+                 *     values stay empty.
+                 * @returns {void}
+                 */
+                function applySummary(row, g, complete) {
+                    if (!g) {
+                        row.entered = complete ? 'no history in the last ' + HISTORY_DAYS + ' days' : '';
+                        row.entries = '';
+                        row.lastStep = '';
+                        row.lastStatus = '';
+                        return;
+                    }
+                    // history without an entry event: the contact entered before the history window
+                    row.entered = g.entered
+                        ? g.entered.TransactionTime
+                        : complete
+                          ? 'more than ' + HISTORY_DAYS + ' days ago'
+                          : '';
+                    row.entries = g.entries || '';
+                    row.lastStep = g.last.ActivityName;
+                    row.lastStatus = g.last.Status;
+                }
+
+                /** Table columns that are filled from the journey history. Both tabs use them. */
+                var historyColumns = [
+                    { key: 'entered', label: 'Last entered (last ' + HISTORY_DAYS + ' days)' },
+                    { key: 'entries', label: 'Entries' },
+                    { key: 'lastStep', label: 'Last step' },
+                    { key: 'lastStatus', label: 'Status' }
+                ];
+
+                /**
+                 * Says why the contacts of a journey cannot be listed.
+                 *
+                 * @param {object} detail Journey detail from the "journey" action.
+                 * @returns {string} The reason, or an empty text when all is fine.
+                 */
+                function entryProblem(detail) {
+                    if (!detail.entry) {
+                        return 'entry source "' + (detail.entryType || 'none') + '" has no event definition';
+                    }
+                    if (!detail.entry.de) {
+                        return (
+                            'the data extension of entry source "' +
+                            detail.entry.eventType +
+                            '" cannot be read from this business unit'
+                        );
+                    }
+                    return '';
+                }
+
+                /**
+                 * Lists the fields of the entry data extension that describe a person.
+                 *
+                 * @param {object} de Entry data extension of a journey.
+                 * @returns {Array<string>} Field names, each one only once.
+                 */
+                function personColumns(de) {
+                    return [de.keyField, de.emailField, de.firstNameField, de.lastNameField].filter(
+                        function (name, i, all) {
+                            return name && all.indexOf(name) === i;
+                        }
+                    );
+                }
+
+                /**
+                 * Turns a row of the entry data extension into a table row.
+                 *
+                 * @param {object} de Entry data extension of a journey.
+                 * @param {Object<string, string>} raw The row as read from the data extension.
+                 * @returns {object} The table row with key, email, firstName and lastName.
+                 */
+                function toPerson(de, raw) {
+                    return {
+                        key: de.keyField ? raw[de.keyField] : '',
+                        email: de.emailField ? raw[de.emailField] : '',
+                        firstName: de.firstNameField ? raw[de.firstNameField] : '',
+                        lastName: de.lastNameField ? raw[de.lastNameField] : ''
+                    };
+                }
+
+                /**
+                 * Finds a running journey by its key.
+                 *
+                 * @param {string} key The journey key.
+                 * @returns {object|undefined} The journey, or undefined when it is not in the list.
+                 */
+                function journeyByKey(key) {
+                    return journeys.filter(function (j) {
+                        return j.key === key;
+                    })[0];
+                }
+
+                /**
+                 * Mode "Who entered a journey": lists the rows of the entry data extension.
+                 * The journey history is read at the same time and added to the rows.
+                 *
+                 * @returns {Promise<void>} Resolves when rows and history are on screen.
+                 */
+                async function runJourney() {
+                    reset();
+                    stopRequested = false;
+                    var journey = journeyByKey($('journeySelect').value);
+                    if (!journey) {
+                        throw new Error('The journey list is not loaded yet.');
+                    }
+                    linkJourney();
+                    JT.status(statusEl, 'Reading journey ...');
+                    var detail = await JT.call('journey', {
+                        key: journey.key,
+                        version: journey.version,
+                        withVersions: true
+                    });
+                    var problem = entryProblem(detail);
+                    if (problem) {
+                        throw new Error('Cannot list contacts: ' + problem + '.');
+                    }
+                    var de = detail.entry.de;
+                    if (!de.keyField) {
+                        note(
+                            'No subscriber key field was found in "' +
+                                de.name +
+                                '", so journey history cannot be matched.'
+                        );
+                    } else {
+                        note(
+                            'Entry source: ' +
+                                detail.entry.eventType +
+                                ' "' +
+                                detail.entry.eventName +
+                                '", data extension "' +
+                                de.name +
+                                '". ' +
+                                JT.ageText('Journey details', detail)
+                        );
+                    }
+                    var rows = view.rows;
+                    view.columns = [
+                        { key: 'key', label: 'Subscriber key' },
+                        { key: 'email', label: 'Email' },
+                        { key: 'firstName', label: 'First name' },
+                        { key: 'lastName', label: 'Last name' }
+                    ].concat(historyColumns);
+
+                    // journey history is read one day per request while the rows load
+                    var shown = view;
+                    var groups = {};
+                    var baseNote = $('note').textContent;
+                    var historyComplete = false;
+                    /**
+                     * Writes the history found so far into all rows and draws the table again.
+                     *
+                     * @returns {void}
+                     */
+                    function applyAll() {
+                        rows.forEach(function (r) {
+                            applySummary(r, r.key ? groups[r.key] : null, historyComplete);
+                        });
+                        if (shown === view && !$('result').hidden) {
+                            render();
+                        }
+                    }
+                    var historyRun = !de.keyField
+                        ? Promise.resolve()
+                        : JT.historyDays(
+                              {
+                                  definitionIds: detail.versionIds,
+                                  columns: 'TransactionTime,ContactKey,Status,ActivityName,ActivityType'
+                              },
+                              HISTORY_DAYS,
+                              function (hist, done, total) {
+                                  summarize(
+                                      hist,
+                                      function (h) {
+                                          return h.ContactKey;
+                                      },
+                                      groups
+                                  );
+                                  if (shown === view) {
+                                      note(baseNote + ' Journey history: ' + done + ' of ' + total + ' days read.');
+                                  }
+                                  applyAll();
+                              },
+                              function () {
+                                  return stopRequested || shown !== view;
+                              }
+                          );
+                    view.history = historyRun;
+                    // an error is reported once, where the run is awaited below
+                    historyRun.catch(function () {});
+
+                    $('stopJourney').hidden = false;
+                    var cols = personColumns(de);
+                    var requestId = '';
+                    var first = true;
+                    var firstReadOnly = 0; // number of rows when the next batch could not be read
+                    try {
+                        do {
+                            var batch;
+                            try {
+                                batch = await JT.call('rows', {
+                                    deKey: de.key,
+                                    sig: de.sig,
+                                    cols: cols,
+                                    requestId: requestId
+                                });
+                            } catch (e) {
+                                if (!requestId || e.fatal) {
+                                    throw e;
+                                }
+                                // Marketing Cloud refused to continue the read: go on with what is there
+                                firstReadOnly = rows.length;
+                                break;
+                            }
+                            batch.rows.forEach(function (raw) {
+                                rows.push(toPerson(de, raw));
+                            });
+                            requestId = batch.more ? batch.requestId : '';
+                            JT.status(statusEl, rows.length + ' rows loaded' + (requestId ? ' ...' : '.'));
+                            if (first) {
+                                render();
+                                first = false;
+                            }
+                        } while (requestId && !stopRequested);
+                        if (rows.length > 0) {
+                            $('exportJourney').hidden = false;
+                        }
+                        await historyRun;
+                        historyComplete = !stopRequested;
+                        if (firstReadOnly && de.keyField && !stopRequested) {
+                            // the rest of the data extension is out of reach: read the rows of every contact in the history
+                            var have = {};
+                            rows.forEach(function (r) {
+                                have[r.key] = true;
+                            });
+                            var missing = JT.chunks(
+                                Object.keys(groups).filter(function (key) {
+                                    return key && !have[key];
+                                }),
+                                PAGE_SIZE
+                            );
+                            for (var m = 0; m < missing.length && !stopRequested; m++) {
+                                JT.status(
+                                    statusEl,
+                                    rows.length + ' rows loaded, reading rows of contacts from the journey history ...'
+                                );
+                                var extra = await JT.call('rows', {
+                                    deKey: de.key,
+                                    sig: de.sig,
+                                    cols: cols,
+                                    field: de.keyField,
+                                    values: missing[m]
+                                });
+                                extra.rows.forEach(function (raw) {
+                                    rows.push(toPerson(de, raw));
+                                });
+                            }
+                            baseNote +=
+                                ' Only the first ' +
+                                firstReadOnly +
+                                ' rows of the data extension could be read in one go. Added are the rows of all contacts with journey history in the last ' +
+                                HISTORY_DAYS +
+                                ' days; older entries beyond the first rows are missing.';
+                            note(baseNote);
+                            JT.status(statusEl, rows.length + ' rows loaded.');
+                        }
+                    } finally {
+                        $('stopJourney').hidden = true;
+                    }
+                    applyAll();
+                    if (stopRequested) {
+                        note(baseNote + ' Stopped: rows and journey history are incomplete.');
+                    }
+                    render();
+                }
+
+                /**
+                 * Mode "Journeys of a contact": searches the entry data extensions of all running journeys
+                 * and the journey history for one contact.
+                 *
+                 * @returns {Promise<void>} Resolves when the result is on screen.
+                 */
+                async function runContact() {
+                    reset();
+                    if (journeys.length === 0) {
+                        throw new Error('The journey list is not loaded yet.');
+                    }
+                    var term = $('contactTerm').value.trim();
+                    var by = $('contactBy').value;
+                    JT.writeState({ view: 'contact', q: term, by: by === 'auto' ? '' : by });
+                    if (by === 'auto') {
+                        by = term.indexOf('@') > 0 ? 'email' : 'key';
+                    }
+                    var rows = [];
+                    var skipped = [];
+                    var done = 0;
+                    await JT.pool(journeys, 3, async function (j) {
+                        try {
+                            var detail =
+                                details[j.key] ||
+                                (details[j.key] = await JT.call('journey', { key: j.key, version: j.version }));
+                            var de = detail.entry && detail.entry.de;
+                            var field = de && (by === 'email' ? de.emailField : de.keyField);
+                            if (!field) {
+                                skipped.push(j.name);
+                            } else {
+                                var res = await JT.call('rows', {
+                                    deKey: de.key,
+                                    sig: de.sig,
+                                    cols: personColumns(de),
+                                    field: field,
+                                    values: [term]
+                                });
+                                res.rows.forEach(function (raw) {
+                                    var row = toPerson(de, raw);
+                                    row.journey = j.name;
+                                    row.source = 'Entry data extension "' + de.name + '"';
+                                    rows.push(row);
+                                });
+                            }
+                        } catch (e) {
+                            if (e.fatal) {
+                                throw e;
+                            }
+                            skipped.push(j.name + ' (' + e.message + ')');
+                        }
+                        done++;
+                        JT.status(
+                            statusEl,
+                            'Searched ' + done + ' of ' + journeys.length + ' journeys, ' + rows.length + ' matches ...'
+                        );
+                    });
+                    var keys = by === 'key' ? [term] : [];
+                    rows.forEach(function (r) {
+                        if (r.key && keys.indexOf(r.key) < 0) {
+                            keys.push(r.key);
+                        }
+                    });
+                    if (keys.length > 0) {
+                        JT.status(statusEl, 'Reading journey history ...');
+                        var groups = {};
+                        await JT.historyDays(
+                            {
+                                contactKeys: keys,
+                                columns: 'TransactionTime,ContactKey,Status,DefinitionName,ActivityName,ActivityType'
+                            },
+                            HISTORY_DAYS,
+                            function (hist, done, total) {
+                                summarize(
+                                    hist,
+                                    function (h) {
+                                        return h.DefinitionName + '\n' + h.ContactKey;
+                                    },
+                                    groups
+                                );
+                                JT.status(statusEl, 'Reading journey history ... ' + done + ' of ' + total + ' days');
+                            }
+                        );
+                        var matched = {};
+                        rows.forEach(function (r) {
+                            var id = r.journey + '\n' + r.key;
+                            applySummary(r, groups[id], true);
+                            matched[id] = true;
+                        });
+                        // journeys that are in the history but were not found through an entry data extension
+                        Object.keys(groups).forEach(function (id) {
+                            if (!matched[id]) {
+                                var row = {
+                                    journey: groups[id].any.DefinitionName,
+                                    source: 'Journey history only',
+                                    key: groups[id].any.ContactKey
+                                };
+                                applySummary(row, groups[id], true);
+                                rows.push(row);
+                            }
+                        });
+                    }
+                    view.columns = [
+                        { key: 'journey', label: 'Journey' },
+                        { key: 'source', label: 'Found in' },
+                        { key: 'key', label: 'Subscriber key' },
+                        { key: 'email', label: 'Email' },
+                        { key: 'firstName', label: 'First name' },
+                        { key: 'lastName', label: 'Last name' }
+                    ].concat(historyColumns);
+                    view.rows = rows;
+                    note(
+                        skipped.length
+                            ? 'Not searchable (no entry data extension or no matching field): ' + skipped.join(', ')
+                            : ''
+                    );
+                    JT.status(statusEl, rows.length + ' journey entries found for "' + term + '".');
+                    $('exportContact').hidden = rows.length === 0;
+                    render();
+                }
+
+                /**
+                 * Downloads all rows that match the filter as a CSV file.
+                 * A history read that still runs is awaited first.
+                 *
+                 * @returns {Promise<void>} Resolves when the download has started.
+                 */
+                async function exportView() {
+                    if (view.history) {
+                        JT.status(statusEl, 'Waiting for the journey history ...');
+                        await view.history;
+                    }
+                    var rows = filteredRows();
+                    JT.download('journey-lookup.csv', view.columns, rows);
+                    JT.status(statusEl, rows.length + ' rows exported.');
+                }
+
+                $('tabJourney').addEventListener('click', function () {
+                    selectTab(true);
+                });
+                $('tabContact').addEventListener('click', function () {
+                    selectTab(false);
+                });
+                $('formJourney').addEventListener('submit', JT.guard(statusEl, runJourney));
+                $('formContact').addEventListener('submit', JT.guard(statusEl, runContact));
+                $('exportJourney').addEventListener('click', JT.guard(statusEl, exportView));
+                $('exportContact').addEventListener('click', JT.guard(statusEl, exportView));
+                $('reloadJourneys').addEventListener(
+                    'click',
+                    JT.guard(statusEl, function () {
+                        details = {};
+                        return JT.fillJourneys($('journeySelect'), statusEl, true).then(function (list) {
+                            journeys = list;
+                        });
+                    })
+                );
+                $('stopJourney').addEventListener('click', function () {
+                    stopRequested = true;
+                });
+                $('rowFilter').addEventListener('input', function () {
+                    view.filter = this.value.trim();
+                    view.page = 0;
+                    if (view.columns.length) {
+                        render();
+                        linkJourney();
+                    }
+                });
+                $('prevPage').addEventListener('click', function () {
+                    view.page--;
+                    render();
+                });
+                $('nextPage').addEventListener('click', function () {
+                    view.page++;
+                    render();
+                });
+
+                JT.busy(true);
+                JT.fillJourneys($('journeySelect'), statusEl)
+                    .then(function (list) {
+                        journeys = list;
+                        return true;
+                    })
+                    .catch(function (e) {
+                        JT.status(statusEl, e.message, true);
+                        return false;
+                    })
+                    .then(function (loaded) {
+                        JT.busy(false);
+                        if (loaded) {
+                            openLink();
+                        }
+                    });
+
+                /**
+                 * Opens the view that the state after "#" in the URL describes and runs its search.
+                 *
+                 * @returns {void}
+                 */
+                function openLink() {
+                    var state = JT.readState();
+                    if (state.view === 'contact') {
+                        selectTab(false);
+                        $('contactTerm').value = state.q || '';
+                        if (state.by === 'email' || state.by === 'key') {
+                            $('contactBy').value = state.by;
+                        }
+                        if (state.q) {
+                            $('formContact').requestSubmit();
+                        }
+                    } else if (state.journey) {
+                        if (!journeyByKey(state.journey)) {
+                            JT.status(statusEl, 'The journey of this link is not running any more.', true);
+                            return;
+                        }
+                        $('journeySelect').value = state.journey;
+                        $('rowFilter').value = state.filter || '';
+                        $('formJourney').requestSubmit();
+                    }
+                }
+            })();
+        </script>
+    </body>
+</html>
+%%[
+    endif
+]%%
