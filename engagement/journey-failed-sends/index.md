@@ -210,6 +210,10 @@ Limits:
 
 ## The complete solution: a CloudPage tool
 
+![The tool with a journey, all email activities and three weeks selected: four failed sends are listed, each with subscriber key, email activity, time, the reason "invalid syntax" and the contact's row from the entry data extension, with two download buttons above](/assets/images/code-samples/journey-failed-sends.png)
+
+The picture shows made-up journeys and contacts, not real data.
+
 The tool is one login-protected CloudPage. You pick a running journey, optionally one email activity, and a date range. It then:
 
 1. reads the failed email sends from the journey history, in a few requests,

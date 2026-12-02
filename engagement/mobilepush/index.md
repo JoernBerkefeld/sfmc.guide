@@ -120,6 +120,10 @@ App developers usually have no Marketing Cloud login. This CloudPage lets them c
 
 {% include callout.html type="warning" title="Development business units only" content="The page shows contact keys and device data to anyone who has its address and password. Never publish it in a business unit that holds production data. Unpublish it when the test phase is over." %}
 
+![The check page after a search for a contact key: a green note says the contact key was found with two devices, and a table lists both with device ID, app ID, platform, push opt-in, push token, SDK and app version and the times they were created and changed](/assets/images/code-samples/mobilepush-check.png)
+
+The picture shows made-up devices, not real data.
+
 What it shows:
 
 - **Contact key found with devices:** the registration worked. One row per device with device ID, app ID, platform, push opt-in, whether a push token is present, SDK and app version, and when it was created and last changed (UTC).

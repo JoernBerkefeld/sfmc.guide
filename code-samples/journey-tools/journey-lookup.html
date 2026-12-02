@@ -82,36 +82,44 @@
 
         <script>
             (function () {
-                /** Marketing Cloud keeps journey history for 30 days. */
-                var HISTORY_DAYS = 30;
-                /** Rows per table page. Also the number of contact keys in one row lookup. */
-                var PAGE_SIZE = 50;
+                /**
+                 * Marketing Cloud keeps journey history for 30 days.
+                 */
+                const HISTORY_DAYS = 30;
+                /**
+                 * Rows per table page. Also the number of contact keys in one row lookup.
+                 */
+                const PAGE_SIZE = 50;
                 /**
                  * Finds an element of this page by its id.
-                 *
                  * @param {string} id The id of the element.
                  * @returns {HTMLElement} The element.
                  */
-                var $ = function (id) {
-                    return document.getElementById(id);
-                };
-                /** Element that shows the status text. */
-                var statusEl = $('status');
-                /** Journey details already read, by journey key (without version ids). */
-                var details = {};
-                /** The running journeys of the select box. */
-                var journeys = [];
+                const $ = (id) => document.querySelector('#' + id);
+                /**
+                 * Element that shows the status text.
+                 */
+                const statusElement = $('status');
+                /**
+                 * Journey details already read, by journey key (without version ids).
+                 */
+                let details = {};
+                /**
+                 * The running journeys of the select box.
+                 */
+                let journeys = [];
                 /**
                  * What is on screen: all rows, the columns, the page number, the filter text and the
                  * history read that may still run.
                  */
-                var view = { rows: [], columns: [], page: 0, filter: '', history: null };
-                /** True after a click on "Stop loading". */
-                var stopRequested = false;
+                let view = { rows: [], columns: [], page: 0, filter: '', history: undefined };
+                /**
+                 * True after a click on "Stop loading".
+                 */
+                let isStopRequested = false;
 
                 /**
                  * Shows a text in the note box. Without a text the box is hidden.
-                 *
                  * @param {string} [text] The text to show.
                  * @returns {void}
                  */
@@ -122,33 +130,29 @@
 
                 /**
                  * Gives the rows that match the filter text in any column.
-                 *
                  * @returns {Array<object>} The matching rows, or all rows when no filter is set.
                  */
                 function filteredRows() {
                     if (!view.filter) {
                         return view.rows;
                     }
-                    var needle = view.filter.toLowerCase();
-                    return view.rows.filter(function (r) {
-                        return view.columns.some(function (c) {
-                            return (
-                                String(r[c.key] || '')
-                                    .toLowerCase()
-                                    .indexOf(needle) >= 0
-                            );
-                        });
-                    });
+                    const needle = view.filter.toLowerCase();
+                    return view.rows.filter((row) =>
+                        view.columns.some((column) =>
+                            String(row[column.key] || '')
+                                .toLowerCase()
+                                .includes(needle)
+                        )
+                    );
                 }
 
                 /**
                  * Gives the rows of the current page and updates the pager.
-                 *
                  * @returns {Array<object>} The rows to show on this page.
                  */
                 function pageRows() {
-                    var rows = filteredRows();
-                    var pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+                    const rows = filteredRows();
+                    const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
                     if (view.page >= pages) {
                         view.page = pages - 1;
                     }
@@ -162,7 +166,6 @@
 
                 /**
                  * Shows the current page of the rows as a table.
-                 *
                  * @returns {void}
                  */
                 function render() {
@@ -172,7 +175,6 @@
 
                 /**
                  * Clears the result and hides the table, the pager and the download buttons.
-                 *
                  * @returns {void}
                  */
                 function reset() {
@@ -182,7 +184,7 @@
                         columns: [],
                         page: 0,
                         filter: $('panelJourney').hidden ? '' : $('rowFilter').value.trim(),
-                        history: null
+                        history: undefined
                     };
                     $('result').hidden = true;
                     $('pager').hidden = true;
@@ -193,7 +195,6 @@
 
                 /**
                  * Switches between the two tabs and clears the result.
-                 *
                  * @param {boolean} journeyTab True for "Who entered a journey", false for "Journeys of a contact".
                  * @returns {void}
                  */
@@ -203,13 +204,12 @@
                     $('panelJourney').hidden = !journeyTab;
                     $('panelContact').hidden = journeyTab;
                     reset();
-                    JT.status(statusEl, '');
+                    JT.status(statusElement, '');
                     JT.writeState({ view: journeyTab ? '' : 'contact' });
                 }
 
                 /**
                  * Puts what is on screen into the URL, so the link can be shared.
-                 *
                  * @returns {void}
                  */
                 function linkJourney() {
@@ -219,73 +219,73 @@
                 /**
                  * Sorts history rows into groups. Each group counts the entry events (history rows of the entry
                  * source) and keeps the latest entry and the latest row.
-                 *
-                 * @param {Array<Object<string, string>>} historyRows Rows of the journey history.
-                 * @param {function(Object<string, string>): string} groupKey Gives the group id of a row.
-                 * @param {Object<string, object>} [groups] Groups found so far. New rows are added to them.
-                 * @returns {Object<string, object>} The groups by group id.
+                 * @param {Array<Record<string, string>>} historyRows Rows of the journey history.
+                 * @param {function(Record<string, string>): string} groupKey Gives the group id of a row.
+                 * @param {Record<string, object>} [groups] Groups found so far. New rows are added to them.
+                 * @returns {Record<string, object>} The groups by group id.
                  */
-                function summarize(historyRows, groupKey, groups) {
-                    groups = groups || {};
-                    historyRows.forEach(function (h) {
-                        var id = groupKey(h);
-                        var time = Date.parse(h.TransactionTime) || 0;
-                        var g = groups[id];
-                        if (!g) {
-                            g = groups[id] = {
-                                any: h,
+                function summarize(historyRows, groupKey, groups = {}) {
+                    for (const historyRow of historyRows) {
+                        const id = groupKey(historyRow);
+                        const time = Date.parse(historyRow.TransactionTime) || 0;
+                        let group = groups[id];
+                        if (!group) {
+                            group = {
+                                any: historyRow,
                                 entries: 0,
-                                entered: null,
+                                entered: undefined,
                                 enteredTime: 0,
-                                last: h,
+                                last: historyRow,
                                 lastTime: time
                             };
+                            groups[id] = group;
                         }
-                        if (String(h.ActivityType).toLowerCase() === 'trigger') {
-                            g.entries++;
-                            if (time >= g.enteredTime) {
-                                g.entered = h;
-                                g.enteredTime = time;
+                        if (String(historyRow.ActivityType).toLowerCase() === 'trigger') {
+                            group.entries++;
+                            if (time >= group.enteredTime) {
+                                group.entered = historyRow;
+                                group.enteredTime = time;
                             }
                         }
-                        if (time >= g.lastTime) {
-                            g.last = h;
-                            g.lastTime = time;
+                        if (time >= group.lastTime) {
+                            group.last = historyRow;
+                            group.lastTime = time;
                         }
-                    });
+                    }
                     return groups;
                 }
 
                 /**
                  * Writes the history values of one group into a table row.
-                 *
                  * @param {object} row The table row to fill.
-                 * @param {object} [g] The history group of this row, if there is one.
+                 * @param {object} [group] The history group of this row, if there is one.
                  * @param {boolean} complete True when all days of the history were read. Before that, missing
                  *     values stay empty.
                  * @returns {void}
                  */
-                function applySummary(row, g, complete) {
-                    if (!g) {
+                function applySummary(row, group, complete) {
+                    if (!group) {
                         row.entered = complete ? 'no history in the last ' + HISTORY_DAYS + ' days' : '';
                         row.entries = '';
                         row.lastStep = '';
                         row.lastStatus = '';
                         return;
                     }
-                    // history without an entry event: the contact entered before the history window
-                    row.entered = g.entered
-                        ? g.entered.TransactionTime
-                        : complete
-                          ? 'more than ' + HISTORY_DAYS + ' days ago'
-                          : '';
-                    row.entries = g.entries || '';
-                    row.lastStep = g.last.ActivityName;
-                    row.lastStatus = g.last.Status;
+                    if (group.entered) {
+                        row.entered = group.entered.TransactionTime;
+                    } else {
+                        // history without an entry event: the contact entered before the history window
+                        row.entered = complete ? 'more than ' + HISTORY_DAYS + ' days ago' : '';
+                    }
+                    row.entries = group.entries || '';
+                    row.lastStep = group.last.ActivityName;
+                    row.lastStatus = group.last.Status;
                 }
 
-                /** Table columns that are filled from the journey history. Both tabs use them. */
-                var historyColumns = [
+                /**
+                 * Table columns that are filled from the journey history. Both tabs use them.
+                 */
+                const historyColumns = [
                     { key: 'entered', label: 'Last entered (last ' + HISTORY_DAYS + ' days)' },
                     { key: 'entries', label: 'Entries' },
                     { key: 'lastStep', label: 'Last step' },
@@ -294,7 +294,6 @@
 
                 /**
                  * Says why the contacts of a journey cannot be listed.
-                 *
                  * @param {object} detail Journey detail from the "journey" action.
                  * @returns {string} The reason, or an empty text when all is fine.
                  */
@@ -314,23 +313,19 @@
 
                 /**
                  * Lists the fields of the entry data extension that describe a person.
-                 *
                  * @param {object} de Entry data extension of a journey.
                  * @returns {Array<string>} Field names, each one only once.
                  */
                 function personColumns(de) {
                     return [de.keyField, de.emailField, de.firstNameField, de.lastNameField].filter(
-                        function (name, i, all) {
-                            return name && all.indexOf(name) === i;
-                        }
+                        (name, index, all) => name && all.indexOf(name) === index
                     );
                 }
 
                 /**
                  * Turns a row of the entry data extension into a table row.
-                 *
                  * @param {object} de Entry data extension of a journey.
-                 * @param {Object<string, string>} raw The row as read from the data extension.
+                 * @param {Record<string, string>} raw The row as read from the data extension.
                  * @returns {object} The table row with key, email, firstName and lastName.
                  */
                 function toPerson(de, raw) {
@@ -344,48 +339,38 @@
 
                 /**
                  * Finds a running journey by its key.
-                 *
                  * @param {string} key The journey key.
                  * @returns {object|undefined} The journey, or undefined when it is not in the list.
                  */
                 function journeyByKey(key) {
-                    return journeys.filter(function (j) {
-                        return j.key === key;
-                    })[0];
+                    return journeys.find((journey) => journey.key === key);
                 }
 
                 /**
                  * Mode "Who entered a journey": lists the rows of the entry data extension.
                  * The journey history is read at the same time and added to the rows.
-                 *
                  * @returns {Promise<void>} Resolves when rows and history are on screen.
                  */
                 async function runJourney() {
                     reset();
-                    stopRequested = false;
-                    var journey = journeyByKey($('journeySelect').value);
+                    isStopRequested = false;
+                    const journey = journeyByKey($('journeySelect').value);
                     if (!journey) {
                         throw new Error('The journey list is not loaded yet.');
                     }
                     linkJourney();
-                    JT.status(statusEl, 'Reading journey ...');
-                    var detail = await JT.call('journey', {
+                    JT.status(statusElement, 'Reading journey ...');
+                    const detail = await JT.call('journey', {
                         key: journey.key,
                         version: journey.version,
                         withVersions: true
                     });
-                    var problem = entryProblem(detail);
+                    const problem = entryProblem(detail);
                     if (problem) {
                         throw new Error('Cannot list contacts: ' + problem + '.');
                     }
-                    var de = detail.entry.de;
-                    if (!de.keyField) {
-                        note(
-                            'No subscriber key field was found in "' +
-                                de.name +
-                                '", so journey history cannot be matched.'
-                        );
-                    } else {
+                    const de = detail.entry.de;
+                    if (de.keyField) {
                         note(
                             'Entry source: ' +
                                 detail.entry.eventType +
@@ -396,70 +381,88 @@
                                 '". ' +
                                 JT.ageText('Journey details', detail)
                         );
+                    } else {
+                        note(
+                            'No subscriber key field was found in "' +
+                                de.name +
+                                '", so journey history cannot be matched.'
+                        );
                     }
-                    var rows = view.rows;
+                    const rows = view.rows;
                     view.columns = [
                         { key: 'key', label: 'Subscriber key' },
                         { key: 'email', label: 'Email' },
                         { key: 'firstName', label: 'First name' },
-                        { key: 'lastName', label: 'Last name' }
-                    ].concat(historyColumns);
+                        { key: 'lastName', label: 'Last name' },
+                        ...historyColumns
+                    ];
 
                     // journey history is read one day per request while the rows load
-                    var shown = view;
-                    var groups = {};
-                    var baseNote = $('note').textContent;
-                    var historyComplete = false;
+                    const shown = view;
+                    const groups = {};
+                    let baseNote = $('note').textContent;
+                    let isHistoryComplete = false;
                     /**
                      * Writes the history found so far into all rows and draws the table again.
-                     *
                      * @returns {void}
                      */
                     function applyAll() {
-                        rows.forEach(function (r) {
-                            applySummary(r, r.key ? groups[r.key] : null, historyComplete);
-                        });
+                        for (const row of rows) {
+                            applySummary(row, row.key ? groups[row.key] : undefined, isHistoryComplete);
+                        }
                         if (shown === view && !$('result').hidden) {
                             render();
                         }
                     }
-                    var historyRun = !de.keyField
-                        ? Promise.resolve()
-                        : JT.historyDays(
-                              {
-                                  definitionIds: detail.versionIds,
-                                  columns: 'TransactionTime,ContactKey,Status,ActivityName,ActivityType'
-                              },
-                              HISTORY_DAYS,
-                              function (hist, done, total) {
-                                  summarize(
-                                      hist,
-                                      function (h) {
-                                          return h.ContactKey;
-                                      },
-                                      groups
-                                  );
-                                  if (shown === view) {
-                                      note(baseNote + ' Journey history: ' + done + ' of ' + total + ' days read.');
-                                  }
-                                  applyAll();
-                              },
-                              function () {
-                                  return stopRequested || shown !== view;
-                              }
-                          );
+                    /**
+                     * Reads the journey history of this journey into the groups. Without a subscriber key
+                     * field nothing is read. An error does not reject the promise: it is the result, so it
+                     * is reported once, where the run is awaited.
+                     * @returns {Promise<Error|undefined>} The error of the read, or undefined when all went well.
+                     */
+                    async function readHistory() {
+                        let historyError;
+                        if (de.keyField) {
+                            try {
+                                await JT.historyDays(
+                                    {
+                                        definitionIds: detail.versionIds,
+                                        columns: 'TransactionTime,ContactKey,Status,ActivityName,ActivityType'
+                                    },
+                                    HISTORY_DAYS,
+                                    (historyRows, daysDone, daysTotal) => {
+                                        summarize(historyRows, (historyRow) => historyRow.ContactKey, groups);
+                                        if (shown === view) {
+                                            note(
+                                                baseNote +
+                                                    ' Journey history: ' +
+                                                    daysDone +
+                                                    ' of ' +
+                                                    daysTotal +
+                                                    ' days read.'
+                                            );
+                                        }
+                                        applyAll();
+                                    },
+                                    () => isStopRequested || shown !== view
+                                );
+                            } catch (error) {
+                                historyError = error;
+                            }
+                        }
+                        return historyError;
+                    }
+                    const historyRun = readHistory();
                     view.history = historyRun;
-                    // an error is reported once, where the run is awaited below
-                    historyRun.catch(function () {});
 
                     $('stopJourney').hidden = false;
-                    var cols = personColumns(de);
-                    var requestId = '';
-                    var first = true;
-                    var firstReadOnly = 0; // number of rows when the next batch could not be read
+                    const cols = personColumns(de);
+                    let requestId = '';
+                    let isFirst = true;
+                    let firstReadOnly = 0; // number of rows when the next batch could not be read
                     try {
                         do {
-                            var batch;
+                            let batch;
                             try {
                                 batch = await JT.call('rows', {
                                     deKey: de.key,
@@ -467,56 +470,57 @@
                                     cols: cols,
                                     requestId: requestId
                                 });
-                            } catch (e) {
-                                if (!requestId || e.fatal) {
-                                    throw e;
+                            } catch (error) {
+                                if (!requestId || error.fatal) {
+                                    throw error;
                                 }
                                 // Marketing Cloud refused to continue the read: go on with what is there
                                 firstReadOnly = rows.length;
                                 break;
                             }
-                            batch.rows.forEach(function (raw) {
+                            for (const raw of batch.rows) {
                                 rows.push(toPerson(de, raw));
-                            });
-                            requestId = batch.more ? batch.requestId : '';
-                            JT.status(statusEl, rows.length + ' rows loaded' + (requestId ? ' ...' : '.'));
-                            if (first) {
-                                render();
-                                first = false;
                             }
-                        } while (requestId && !stopRequested);
+                            requestId = batch.more ? batch.requestId : '';
+                            JT.status(statusElement, rows.length + ' rows loaded' + (requestId ? ' ...' : '.'));
+                            if (isFirst) {
+                                render();
+                                isFirst = false;
+                            }
+                        } while (requestId && !isStopRequested);
                         if (rows.length > 0) {
                             $('exportJourney').hidden = false;
                         }
-                        await historyRun;
-                        historyComplete = !stopRequested;
-                        if (firstReadOnly && de.keyField && !stopRequested) {
+                        const historyError = await historyRun;
+                        if (historyError) {
+                            throw historyError;
+                        }
+                        isHistoryComplete = !isStopRequested;
+                        if (firstReadOnly && !isStopRequested && de.keyField) {
                             // the rest of the data extension is out of reach: read the rows of every contact in the history
-                            var have = {};
-                            rows.forEach(function (r) {
-                                have[r.key] = true;
-                            });
-                            var missing = JT.chunks(
-                                Object.keys(groups).filter(function (key) {
-                                    return key && !have[key];
-                                }),
+                            const have = new Set(rows.map((row) => String(row.key)));
+                            const missing = JT.chunks(
+                                Object.keys(groups).filter((key) => key && !have.has(key)),
                                 PAGE_SIZE
                             );
-                            for (var m = 0; m < missing.length && !stopRequested; m++) {
+                            for (const contactKeys of missing) {
+                                if (isStopRequested) {
+                                    break;
+                                }
                                 JT.status(
-                                    statusEl,
+                                    statusElement,
                                     rows.length + ' rows loaded, reading rows of contacts from the journey history ...'
                                 );
-                                var extra = await JT.call('rows', {
+                                const extra = await JT.call('rows', {
                                     deKey: de.key,
                                     sig: de.sig,
                                     cols: cols,
                                     field: de.keyField,
-                                    values: missing[m]
+                                    values: contactKeys
                                 });
-                                extra.rows.forEach(function (raw) {
+                                for (const raw of extra.rows) {
                                     rows.push(toPerson(de, raw));
-                                });
+                                }
                             }
                             baseNote +=
                                 ' Only the first ' +
@@ -525,13 +529,13 @@
                                 HISTORY_DAYS +
                                 ' days; older entries beyond the first rows are missing.';
                             note(baseNote);
-                            JT.status(statusEl, rows.length + ' rows loaded.');
+                            JT.status(statusElement, rows.length + ' rows loaded.');
                         }
                     } finally {
                         $('stopJourney').hidden = true;
                     }
                     applyAll();
-                    if (stopRequested) {
+                    if (isStopRequested) {
                         note(baseNote + ' Stopped: rows and journey history are incomplete.');
                     }
                     render();
@@ -540,7 +544,6 @@
                 /**
                  * Mode "Journeys of a contact": searches the entry data extensions of all running journeys
                  * and the journey history for one contact.
-                 *
                  * @returns {Promise<void>} Resolves when the result is on screen.
                  */
                 async function runContact() {
@@ -548,95 +551,98 @@
                     if (journeys.length === 0) {
                         throw new Error('The journey list is not loaded yet.');
                     }
-                    var term = $('contactTerm').value.trim();
-                    var by = $('contactBy').value;
+                    const term = $('contactTerm').value.trim();
+                    let by = $('contactBy').value;
                     JT.writeState({ view: 'contact', q: term, by: by === 'auto' ? '' : by });
                     if (by === 'auto') {
                         by = term.indexOf('@') > 0 ? 'email' : 'key';
                     }
-                    var rows = [];
-                    var skipped = [];
-                    var done = 0;
-                    await JT.pool(journeys, 3, async function (j) {
+                    const rows = [];
+                    const skipped = [];
+                    let done = 0;
+                    await JT.pool(journeys, 3, async (journey) => {
                         try {
-                            var detail =
-                                details[j.key] ||
-                                (details[j.key] = await JT.call('journey', { key: j.key, version: j.version }));
-                            var de = detail.entry && detail.entry.de;
-                            var field = de && (by === 'email' ? de.emailField : de.keyField);
-                            if (!field) {
-                                skipped.push(j.name);
-                            } else {
-                                var res = await JT.call('rows', {
+                            const detail = (details[journey.key] ||= await JT.call('journey', {
+                                key: journey.key,
+                                version: journey.version
+                            }));
+                            const de = detail.entry && detail.entry.de;
+                            const field = de && (by === 'email' ? de.emailField : de.keyField);
+                            if (field) {
+                                const result = await JT.call('rows', {
                                     deKey: de.key,
                                     sig: de.sig,
                                     cols: personColumns(de),
                                     field: field,
                                     values: [term]
                                 });
-                                res.rows.forEach(function (raw) {
-                                    var row = toPerson(de, raw);
-                                    row.journey = j.name;
+                                for (const raw of result.rows) {
+                                    const row = toPerson(de, raw);
+                                    row.journey = journey.name;
                                     row.source = 'Entry data extension "' + de.name + '"';
                                     rows.push(row);
-                                });
+                                }
+                            } else {
+                                skipped.push(journey.name);
                             }
-                        } catch (e) {
-                            if (e.fatal) {
-                                throw e;
+                        } catch (error) {
+                            if (error.fatal) {
+                                throw error;
                             }
-                            skipped.push(j.name + ' (' + e.message + ')');
+                            skipped.push(journey.name + ' (' + error.message + ')');
                         }
                         done++;
                         JT.status(
-                            statusEl,
+                            statusElement,
                             'Searched ' + done + ' of ' + journeys.length + ' journeys, ' + rows.length + ' matches ...'
                         );
                     });
-                    var keys = by === 'key' ? [term] : [];
-                    rows.forEach(function (r) {
-                        if (r.key && keys.indexOf(r.key) < 0) {
-                            keys.push(r.key);
+                    const keys = by === 'key' ? [term] : [];
+                    for (const row of rows) {
+                        if (row.key && !keys.includes(row.key)) {
+                            keys.push(row.key);
                         }
-                    });
+                    }
                     if (keys.length > 0) {
-                        JT.status(statusEl, 'Reading journey history ...');
-                        var groups = {};
+                        JT.status(statusElement, 'Reading journey history ...');
+                        const groups = {};
                         await JT.historyDays(
                             {
                                 contactKeys: keys,
                                 columns: 'TransactionTime,ContactKey,Status,DefinitionName,ActivityName,ActivityType'
                             },
                             HISTORY_DAYS,
-                            function (hist, done, total) {
+                            (historyRows, daysDone, daysTotal) => {
                                 summarize(
-                                    hist,
-                                    function (h) {
-                                        return h.DefinitionName + '\n' + h.ContactKey;
-                                    },
+                                    historyRows,
+                                    (historyRow) => historyRow.DefinitionName + '\n' + historyRow.ContactKey,
                                     groups
                                 );
-                                JT.status(statusEl, 'Reading journey history ... ' + done + ' of ' + total + ' days');
+                                JT.status(
+                                    statusElement,
+                                    'Reading journey history ... ' + daysDone + ' of ' + daysTotal + ' days'
+                                );
                             }
                         );
-                        var matched = {};
-                        rows.forEach(function (r) {
-                            var id = r.journey + '\n' + r.key;
-                            applySummary(r, groups[id], true);
-                            matched[id] = true;
-                        });
+                        const matched = new Set();
+                        for (const row of rows) {
+                            const id = row.journey + '\n' + row.key;
+                            applySummary(row, groups[id], true);
+                            matched.add(id);
+                        }
                         // journeys that are in the history but were not found through an entry data extension
-                        Object.keys(groups).forEach(function (id) {
-                            if (!matched[id]) {
-                                var row = {
-                                    journey: groups[id].any.DefinitionName,
-                                    source: 'Journey history only',
-                                    key: groups[id].any.ContactKey
-                                };
-                                applySummary(row, groups[id], true);
-                                rows.push(row);
+                        for (const [id, group] of Object.entries(groups)) {
+                            if (matched.has(id)) {
+                                continue;
                             }
-                        });
+                            const row = {
+                                journey: group.any.DefinitionName,
+                                source: 'Journey history only',
+                                key: group.any.ContactKey
+                            };
+                            applySummary(row, group, true);
+                            rows.push(row);
+                        }
                     }
                     view.columns = [
                         { key: 'journey', label: 'Journey' },
@@ -644,15 +650,16 @@
                         { key: 'key', label: 'Subscriber key' },
                         { key: 'email', label: 'Email' },
                         { key: 'firstName', label: 'First name' },
-                        { key: 'lastName', label: 'Last name' }
-                    ].concat(historyColumns);
+                        { key: 'lastName', label: 'Last name' },
+                        ...historyColumns
+                    ];
                     view.rows = rows;
                     note(
-                        skipped.length
+                        skipped.length > 0
                             ? 'Not searchable (no entry data extension or no matching field): ' + skipped.join(', ')
                             : ''
                     );
-                    JT.status(statusEl, rows.length + ' journey entries found for "' + term + '".');
+                    JT.status(statusElement, rows.length + ' journey entries found for "' + term + '".');
                     $('exportContact').hidden = rows.length === 0;
                     render();
                 }
@@ -660,82 +667,27 @@
                 /**
                  * Downloads all rows that match the filter as a CSV file.
                  * A history read that still runs is awaited first.
-                 *
                  * @returns {Promise<void>} Resolves when the download has started.
                  */
                 async function exportView() {
                     if (view.history) {
-                        JT.status(statusEl, 'Waiting for the journey history ...');
-                        await view.history;
-                    }
-                    var rows = filteredRows();
-                    JT.download('journey-lookup.csv', view.columns, rows);
-                    JT.status(statusEl, rows.length + ' rows exported.');
-                }
-
-                $('tabJourney').addEventListener('click', function () {
-                    selectTab(true);
-                });
-                $('tabContact').addEventListener('click', function () {
-                    selectTab(false);
-                });
-                $('formJourney').addEventListener('submit', JT.guard(statusEl, runJourney));
-                $('formContact').addEventListener('submit', JT.guard(statusEl, runContact));
-                $('exportJourney').addEventListener('click', JT.guard(statusEl, exportView));
-                $('exportContact').addEventListener('click', JT.guard(statusEl, exportView));
-                $('reloadJourneys').addEventListener(
-                    'click',
-                    JT.guard(statusEl, function () {
-                        details = {};
-                        return JT.fillJourneys($('journeySelect'), statusEl, true).then(function (list) {
-                            journeys = list;
-                        });
-                    })
-                );
-                $('stopJourney').addEventListener('click', function () {
-                    stopRequested = true;
-                });
-                $('rowFilter').addEventListener('input', function () {
-                    view.filter = this.value.trim();
-                    view.page = 0;
-                    if (view.columns.length) {
-                        render();
-                        linkJourney();
-                    }
-                });
-                $('prevPage').addEventListener('click', function () {
-                    view.page--;
-                    render();
-                });
-                $('nextPage').addEventListener('click', function () {
-                    view.page++;
-                    render();
-                });
-
-                JT.busy(true);
-                JT.fillJourneys($('journeySelect'), statusEl)
-                    .then(function (list) {
-                        journeys = list;
-                        return true;
-                    })
-                    .catch(function (e) {
-                        JT.status(statusEl, e.message, true);
-                        return false;
-                    })
-                    .then(function (loaded) {
-                        JT.busy(false);
-                        if (loaded) {
-                            openLink();
+                        JT.status(statusElement, 'Waiting for the journey history ...');
+                        const historyError = await view.history;
+                        if (historyError) {
+                            throw historyError;
                         }
-                    });
+                    }
+                    const rows = filteredRows();
+                    JT.download('journey-lookup.csv', view.columns, rows);
+                    JT.status(statusElement, rows.length + ' rows exported.');
+                }
 
                 /**
                  * Opens the view that the state after "#" in the URL describes and runs its search.
-                 *
                  * @returns {void}
                  */
                 function openLink() {
-                    var state = JT.readState();
+                    const state = JT.readState();
                     if (state.view === 'contact') {
                         selectTab(false);
                         $('contactTerm').value = state.q || '';
@@ -747,7 +699,7 @@
                         }
                     } else if (state.journey) {
                         if (!journeyByKey(state.journey)) {
-                            JT.status(statusEl, 'The journey of this link is not running any more.', true);
+                            JT.status(statusElement, 'The journey of this link is not running any more.', true);
                             return;
                         }
                         $('journeySelect').value = state.journey;
@@ -755,6 +707,64 @@
                         $('formJourney').requestSubmit();
                     }
                 }
+
+                /**
+                 * Loads the journey list when the page opens and then opens the view of the link.
+                 * @returns {Promise<void>} Resolves when the list is loaded and the view is opened.
+                 */
+                async function start() {
+                    JT.busy(true);
+                    let isLoaded = false;
+                    try {
+                        journeys = await JT.fillJourneys($('journeySelect'), statusElement);
+                        isLoaded = true;
+                    } catch (error) {
+                        JT.status(statusElement, error.message, true);
+                    }
+                    JT.busy(false);
+                    if (isLoaded) {
+                        openLink();
+                    }
+                }
+
+                $('tabJourney').addEventListener('click', () => {
+                    selectTab(true);
+                });
+                $('tabContact').addEventListener('click', () => {
+                    selectTab(false);
+                });
+                $('formJourney').addEventListener('submit', JT.guard(statusElement, runJourney));
+                $('formContact').addEventListener('submit', JT.guard(statusElement, runContact));
+                $('exportJourney').addEventListener('click', JT.guard(statusElement, exportView));
+                $('exportContact').addEventListener('click', JT.guard(statusElement, exportView));
+                $('reloadJourneys').addEventListener(
+                    'click',
+                    JT.guard(statusElement, async () => {
+                        details = {};
+                        journeys = await JT.fillJourneys($('journeySelect'), statusElement, true);
+                    })
+                );
+                $('stopJourney').addEventListener('click', () => {
+                    isStopRequested = true;
+                });
+                $('rowFilter').addEventListener('input', () => {
+                    view.filter = $('rowFilter').value.trim();
+                    view.page = 0;
+                    if (view.columns.length > 0) {
+                        render();
+                        linkJourney();
+                    }
+                });
+                $('prevPage').addEventListener('click', () => {
+                    view.page--;
+                    render();
+                });
+                $('nextPage').addEventListener('click', () => {
+                    view.page++;
+                    render();
+                });
+
+                start();
             })();
         </script>
     </body>

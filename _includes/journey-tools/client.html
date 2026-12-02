@@ -167,119 +167,117 @@
     }
 </style>
 %%=Concat("<", "script>")=%%
+    /* exported JT */
     /**
      * Journey Tools: shared browser helpers. Both tool pages use them through this object.
      */
     var JT = (function () {
-        var root = document.documentElement;
-        /** Token the server wrote into the page. It is sent back with every request. */
-        var csrf = root.getAttribute('data-jt-csrf');
-        /** Server actions are sent to the address of this same page. */
-        var endpoint = location.pathname;
-        /** True after "Reload journey list": the server then skips its cache. */
-        var fresh = false;
+        const root = document.documentElement;
+        /**
+         * Token the server wrote into the page. It is sent back with every request.
+         */
+        const csrf = root.dataset.jtCsrf;
+        /**
+         * Server actions are sent to the address of this same page.
+         */
+        const endpoint = location.pathname;
+        /**
+         * True after "Reload journey list": the server then skips its cache.
+         */
+        let isFresh = false;
 
         /**
          * Calls one server action on this same page and gives back its data.
          * Status 429 means Marketing Cloud asks for fewer requests. The call then waits as long as it
          * says (without a wait time, a little longer with each attempt) and tries again, up to five times.
-         *
          * @param {string} action Name of the server action, for example "journeys" or "rows".
          * @param {object} [payload] Values for the action.
          * @param {number} [attempt] Number of tries so far. Leave it out when you call this.
-         * @returns {Promise<any>} The data of the answer.
+         * @returns {Promise<object>} The data of the answer.
          */
-        function call(action, payload, attempt) {
-            attempt = attempt || 0;
-            return callOnce(action, payload).catch(function (e) {
-                var limited = /status 429 \(retry after (\d+) s\)/.exec(e.message);
+        async function call(action, payload, attempt = 0) {
+            try {
+                return await callOnce(action, payload);
+            } catch (error) {
+                const limited = /status 429 \(retry after (\d+) s\)/.exec(error.message);
                 if (!limited || attempt >= 5) {
-                    throw e;
+                    throw error;
                 }
-                var seconds = Number(limited[1]) || 3 * (attempt + 1);
-                return new Promise(function (resolve) {
+                const seconds = Number(limited[1]) || 3 * (attempt + 1);
+                await new Promise(function (resolve) {
                     setTimeout(resolve, seconds * 1000);
-                }).then(function () {
-                    return call(action, payload, attempt + 1);
                 });
-            });
+                return call(action, payload, attempt + 1);
+            }
         }
 
         /**
          * Sends one request to the server and reads the answer between the two markers.
          * It does not try again. It reloads the page when the session has ended.
-         *
          * @param {string} action Name of the server action.
          * @param {object} [payload] Values for the action.
-         * @returns {Promise<any>} The data of the answer.
+         * @returns {Promise<object>} The data of the answer.
          */
-        function callOnce(action, payload) {
-            if (fresh && (action === 'journeys' || action === 'journey')) {
+        async function callOnce(action, payload) {
+            if (isFresh && (action === 'journeys' || action === 'journey')) {
                 payload = Object.assign({ fresh: true }, payload);
             }
-            var body =
+            const body =
                 'action=' +
                 encodeURIComponent(action) +
                 '&csrf=' +
                 encodeURIComponent(csrf) +
                 '&payload=' +
                 encodeURIComponent(JSON.stringify(payload || {}));
-            return fetch(endpoint, {
+            const response = await fetch(endpoint, {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                 body: body
-            })
-                .then(function (res) {
-                    return res.text();
-                })
-                .then(function (text) {
-                    var from = text.indexOf('@@JT_BEGIN@@');
-                    var to = text.lastIndexOf('@@JT_END@@');
-                    if (from < 0 || to < 0) {
-                        var silent = new Error('The page did not answer (' + action + '). It may have timed out.');
-                        silent.noAnswer = true;
-                        throw silent;
-                    }
-                    var out = JSON.parse(text.substring(from + 12, to));
-                    if (out.relogin) {
-                        // the session ended: loading the page again starts a new login
-                        location.reload();
-                        var ended = new Error(out.error || 'Session expired');
-                        ended.fatal = true;
-                        throw ended;
-                    }
-                    if (!out.ok) {
-                        throw new Error(out.error || 'Request failed');
-                    }
-                    return out.data;
-                });
+            });
+            const text = await response.text();
+            const from = text.indexOf('@@JT_BEGIN@@');
+            const to = text.lastIndexOf('@@JT_END@@');
+            if (from === -1 || to === -1) {
+                const silent = new Error('The page did not answer (' + action + '). It may have timed out.');
+                silent.noAnswer = true;
+                throw silent;
+            }
+            const out = JSON.parse(text.slice(from + 12, to));
+            if (out.relogin) {
+                // the session ended: loading the page again starts a new login
+                location.reload();
+                const ended = new Error(out.error || 'Session expired');
+                ended.fatal = true;
+                throw ended;
+            }
+            if (!out.ok) {
+                throw new Error(out.error || 'Request failed');
+            }
+            return out.data;
         }
 
         /**
          * Runs the worker for every item, a few at a time.
-         *
-         * @param {Array<any>} items Items to work on.
+         * @param {Array<unknown>} items Items to work on.
          * @param {number} limit How many workers run at the same time.
-         * @param {function(any): (Promise<any>|any)} worker Function that handles one item.
+         * @param {function(unknown): (Promise<unknown>|unknown)} worker Function that handles one item.
          * @returns {Promise<Array<undefined>>} Resolves when all items are done.
          */
         function pool(items, limit, worker) {
-            var index = 0;
+            let index = 0;
             /**
-             * Takes the next item and works on it. Then it calls itself for the item after that.
-             *
+             * Takes the next item and works on it, then the item after that, until none is left.
              * @returns {Promise<void>} Resolves when no items are left.
              */
-            function next() {
-                if (index >= items.length) {
-                    return Promise.resolve();
+            async function next() {
+                while (index < items.length) {
+                    const item = items[index++];
+                    await worker(item);
                 }
-                var item = items[index++];
-                return Promise.resolve(worker(item)).then(next);
             }
-            var runners = [];
-            for (var i = 0; i < limit && i < items.length; i++) {
+            const runners = [];
+            for (let started = 0; started < limit && started < items.length; started++) {
                 runners.push(next());
             }
             return Promise.all(runners);
@@ -288,176 +286,147 @@
         /**
          * Reads the list of running journeys, page by page.
          * It keeps the newest running version of each journey and sorts the list by name.
-         *
          * @param {function(number, number): void} [onProgress] Called after each page with the number
          *     of journeys read and the total number.
          * @returns {Promise<Array<object>>} The journeys, sorted by name. The array also carries
          *     ageSeconds and keptMinutes (see ageText).
          */
-        function allJourneys(onProgress) {
-            var byKey = {};
-            var seen = 0;
-            var ageSeconds = 0; // age of the oldest page of the list
-            var keptMinutes = 0;
-            /**
-             * Reads one page of the journey list and then the pages after it.
-             *
-             * @param {number} n Page number, starting at 1.
-             * @returns {Promise<Array<object>>} The full sorted list after the last page.
-             */
-            function page(n) {
-                return call('journeys', { page: n }).then(function (data) {
-                    seen += data.items.length;
-                    ageSeconds = Math.max(ageSeconds, data.ageSeconds || 0);
-                    keptMinutes = data.keptMinutes || 0;
-                    // the list holds every running version; keep the newest running one per journey
-                    data.items.forEach(function (item) {
-                        if (!byKey[item.key] || byKey[item.key].version < item.version) {
-                            byKey[item.key] = item;
-                        }
-                    });
-                    if (onProgress) {
-                        onProgress(seen, data.count);
+        async function allJourneys(onProgress) {
+            const byKey = {};
+            let seen = 0;
+            let ageSeconds = 0; // age of the oldest page of the list
+            let keptMinutes;
+            let page = 1; // page number, starting at 1
+            let data;
+            do {
+                data = await call('journeys', { page: page });
+                page++;
+                seen += data.items.length;
+                ageSeconds = Math.max(ageSeconds, data.ageSeconds || 0);
+                keptMinutes = data.keptMinutes || 0;
+                // the list holds every running version; keep the newest running one per journey
+                for (const item of data.items) {
+                    if (!Object.hasOwn(byKey, item.key) || byKey[item.key].version < item.version) {
+                        byKey[item.key] = item;
                     }
-                    if (data.items.length > 0 && seen < data.count) {
-                        return page(n + 1);
-                    }
-                    var list = Object.keys(byKey).map(function (key) {
-                        return byKey[key];
-                    });
-                    list.sort(function (a, b) {
-                        return a.name.localeCompare(b.name);
-                    });
-                    list.ageSeconds = ageSeconds;
-                    list.keptMinutes = keptMinutes;
-                    return list;
-                });
-            }
-            return page(1);
+                }
+                if (onProgress) {
+                    onProgress(seen, data.count);
+                }
+            } while (data.items.length > 0 && seen < data.count);
+            const list = Object.values(byKey);
+            list.sort(function (a, b) {
+                return a.name.localeCompare(b.name);
+            });
+            list.ageSeconds = ageSeconds;
+            list.keptMinutes = keptMinutes;
+            return list;
         }
 
         /**
          * Reads one slice of the journey history. Each row is an object keyed by column name.
          * It fails with a clear message when Marketing Cloud hides the contact keys.
-         *
          * @param {object} payload Filters, columns and time range for the "history" action.
-         * @returns {Promise<Array<Object<string, string>>>} The history rows.
+         * @returns {Promise<Array<Record<string, string>>>} The history rows.
          */
-        function history(payload) {
-            return call('history', payload).then(function (data) {
-                var rows = data.rows.map(function (cells) {
-                    var row = {};
-                    data.columns.forEach(function (name, i) {
-                        row[name] = cells[i] || '';
-                    });
-                    return row;
-                });
-                // tested: when the package of the login has no permission to read contacts,
-                // every row comes back with this text in place of the contact key
-                var hidden =
-                    rows.length > 0 &&
-                    rows.every(function (row) {
-                        return row.ContactKey === 'Contact Unknown';
-                    });
-                if (hidden) {
-                    throw new Error(
-                        'Marketing Cloud hides the contact keys in the journey history ("Contact Unknown"). The Installed Package of this tool is missing the permission Contacts > List and Subscribers: Read. Add it, then open this page once with ?logout=1 at the end of its address to log in again.'
-                    );
+        async function history(payload) {
+            const data = await call('history', payload);
+            const rows = data.rows.map(function (cells) {
+                const row = {};
+                for (const [index, name] of data.columns.entries()) {
+                    row[name] = cells[index] || '';
                 }
-                return rows;
+                return row;
             });
+            // tested: when the package of the login has no permission to read contacts,
+            // every row comes back with this text in place of the contact key
+            const hidden =
+                rows.length > 0 &&
+                rows.every(function (row) {
+                    return row.ContactKey === 'Contact Unknown';
+                });
+            if (hidden) {
+                throw new Error(
+                    'Marketing Cloud hides the contact keys in the journey history ("Contact Unknown"). The Installed Package of this tool is missing the permission Contacts > List and Subscribers: Read. Add it, then open this page once with ?logout=1 at the end of its address to log in again.'
+                );
+            }
+            return rows;
         }
 
         /**
          * Reads the journey history between two times.
          * A request that gets no answer (too many rows for one request) is read again in two halves,
          * down to one hour.
-         *
          * @param {object} payload Filters and columns for the "history" action.
          * @param {number} from Start time in milliseconds.
          * @param {number} to End time in milliseconds.
-         * @returns {Promise<Array<Object<string, string>>>} The history rows, newest half first.
+         * @returns {Promise<Array<Record<string, string>>>} The history rows, newest half first.
          */
-        function historyRange(payload, from, to) {
-            var p = {};
-            Object.keys(payload).forEach(function (name) {
-                p[name] = payload[name];
-            });
-            p.start = new Date(from).toISOString();
-            p.end = new Date(to).toISOString();
-            return history(p).catch(function (e) {
-                if (e.fatal || !e.noAnswer || to - from <= 3600000) {
-                    throw e;
+        async function historyRange(payload, from, to) {
+            const range = { ...payload, start: new Date(from).toISOString(), end: new Date(to).toISOString() };
+            try {
+                return await history(range);
+            } catch (error) {
+                if (error.fatal || !error.noAnswer || to - from <= 3_600_000) {
+                    throw error;
                 }
-                var mid = from + Math.floor((to - from) / 2);
-                return historyRange(payload, mid, to).then(function (newer) {
-                    return historyRange(payload, from, mid).then(function (older) {
-                        return newer.concat(older);
-                    });
-                });
-            });
+                const mid = from + Math.floor((to - from) / 2);
+                const newer = await historyRange(payload, mid, to);
+                const older = await historyRange(payload, from, mid);
+                return [...newer, ...older];
+            }
         }
 
         /**
          * One request should return about this many rows. It then takes a few seconds and stays
          * far below the 30 seconds a CloudPage request may run (about 1.3 ms per row, measured).
          */
-        var HISTORY_ROWS_PER_REQUEST = 4000;
-        /** One day in milliseconds. */
-        var DAY_MS = 86400000;
+        const HISTORY_ROWS_PER_REQUEST = 4000;
+        /**
+         * One day in milliseconds.
+         */
+        const DAY_MS = 86_400_000;
 
         /**
          * Reads the journey history between two times, newest first, one request after the other.
          * The first request covers one day. Every later one covers as many days as the rows found so far
          * suggest, at most four times the window before. So a quiet journey needs a handful of requests
          * and a busy one stays within the limit.
-         *
          * @param {object} payload Filters and columns for the "history" action.
          * @param {number} from Start time in milliseconds.
          * @param {number} to End time in milliseconds.
-         * @param {function(Array<Object<string, string>>, number, number): void} onSlice Called after
+         * @param {function(Array<Record<string, string>>, number, number): void} onSlice Called after
          *     every request with the new rows, the days done and the days in total.
          * @param {function(): boolean} [shouldStop] Return true to end the run early.
          * @returns {Promise<void>} Resolves when the whole span was read or the run was stopped.
          */
-        function historySpan(payload, from, to, onSlice, shouldStop) {
-            var cursor = to;
-            var windowMs = DAY_MS;
-            var daysTotal = Math.max(1, Math.round((to - from) / DAY_MS));
-            /**
-             * Reads the next time window and then calls itself for the window before it.
-             *
-             * @returns {Promise<void>} Resolves when the start time is reached or the run was stopped.
-             */
-            function next() {
-                if (cursor <= from || (shouldStop && shouldStop())) {
-                    return Promise.resolve();
-                }
-                var start = Math.max(from, cursor - windowMs);
-                return historyRange(payload, start, cursor).then(function (rows) {
-                    var rowsPerMs = rows.length / (cursor - start);
-                    var wanted = rowsPerMs > 0 ? HISTORY_ROWS_PER_REQUEST / rowsPerMs : Infinity;
-                    windowMs = Math.max(3600000, Math.min(wanted, windowMs * 4));
-                    cursor = start;
-                    onSlice(rows, Math.min(daysTotal, Math.round((to - cursor) / DAY_MS)), daysTotal);
-                    return next();
-                });
+        async function historySpan(payload, from, to, onSlice, shouldStop) {
+            let cursor = to;
+            let windowMs = DAY_MS;
+            const daysTotal = Math.max(1, Math.round((to - from) / DAY_MS));
+            // one time window per round, then the window before it
+            while (cursor > from && !(shouldStop && shouldStop())) {
+                const start = Math.max(from, cursor - windowMs);
+                const rows = await historyRange(payload, start, cursor);
+                const rowsPerMs = rows.length / (cursor - start);
+                const wanted = rowsPerMs > 0 ? HISTORY_ROWS_PER_REQUEST / rowsPerMs : Infinity;
+                windowMs = Math.max(3_600_000, Math.min(wanted, windowMs * 4));
+                cursor = start;
+                onSlice(rows, Math.min(daysTotal, Math.round((to - cursor) / DAY_MS)), daysTotal);
             }
-            return next();
         }
 
         /**
          * Reads the journey history of the last days up to now.
-         *
          * @param {object} payload Filters and columns for the "history" action.
          * @param {number} days Number of days to read.
-         * @param {function(Array<Object<string, string>>, number, number): void} onSlice Called after
+         * @param {function(Array<Record<string, string>>, number, number): void} onSlice Called after
          *     every request with the new rows, the days done and the days in total.
          * @param {function(): boolean} [shouldStop] Return true to end the run early.
          * @returns {Promise<void>} Resolves when all days were read or the run was stopped.
          */
         function historyDays(payload, days, onSlice, shouldStop) {
-            var end = Date.now();
+            const end = Date.now();
             return historySpan(payload, end - days * DAY_MS, end, onSlice, shouldStop);
         }
 
@@ -466,11 +435,10 @@
          * The state of a page (journey, filter, dates ...) is kept there, so the address bar always
          * holds a link to what is on screen. That part of a URL is not sent to the server, so a contact
          * key or email address in it does not reach any log.
-         *
-         * @returns {Object<string, string>} The state as names and values.
+         * @returns {Record<string, string>} The state as names and values.
          */
         function readState() {
-            var out = {};
+            const out = {};
             new URLSearchParams(location.hash.replace(/^#/, '')).forEach(function (value, name) {
                 out[name] = value;
             });
@@ -479,152 +447,149 @@
 
         /**
          * Writes the state of the page into the part of the URL after "#". Empty values are left out.
-         *
-         * @param {Object<string, string>} state The state as names and values.
+         * @param {Record<string, string>} state The state as names and values.
          * @returns {void}
          */
         function writeState(state) {
-            var params = new URLSearchParams();
-            Object.keys(state).forEach(function (name) {
-                if (state[name]) {
-                    params.set(name, state[name]);
+            const parameters = new URLSearchParams();
+            for (const [name, value] of Object.entries(state)) {
+                if (value) {
+                    parameters.set(name, value);
                 }
-            });
-            var text = params.toString();
-            // window.history: "history" alone is the helper function of this script
-            window.history.replaceState(null, '', location.pathname + location.search + (text ? '#' + text : ''));
+            }
+            const text = parameters.toString();
+            // globalThis.history: "history" alone is the helper function of this script.
+            // The state object of the entry stays as it is; only the address changes.
+            globalThis.history.replaceState(
+                globalThis.history.state,
+                '',
+                location.pathname + location.search + (text ? '#' + text : '')
+            );
         }
 
         /**
          * Gives the time a number of days ago as an ISO text.
-         *
          * @param {number} days Number of days to go back.
          * @returns {string} Date and time in ISO 8601 format.
          */
         function isoDaysAgo(days) {
-            return new Date(Date.now() - days * 86400000).toISOString();
+            return new Date(Date.now() - days * 86_400_000).toISOString();
         }
 
         /**
          * Turns the form controls off while a search runs, so two runs cannot mix their results.
-         *
          * @param {boolean} isBusy True to turn the controls off, false to turn them on again.
          * @returns {void}
          */
         function busy(isBusy) {
-            document
-                .querySelectorAll('.jt-form button[type=submit], .jt-form select, .jt-tabs button')
-                .forEach(function (el) {
-                    el.disabled = isBusy;
-                });
+            const controls = document.querySelectorAll(
+                '.jt-form button[type=submit], .jt-form select, .jt-tabs button'
+            );
+            for (const control of controls) {
+                control.disabled = isBusy;
+            }
         }
 
         /**
          * Wraps an async form handler. Only one run happens at a time and errors go to the status line.
-         *
-         * @param {HTMLElement} statusEl Element that shows the status text.
-         * @param {function(): Promise<any>} fn The handler to run.
-         * @returns {function(Event): void} Event listener for a form or a button.
+         * @param {HTMLElement} statusElement Element that shows the status text.
+         * @param {function(): Promise<unknown>} handler The handler to run.
+         * @returns {function(Event): Promise<void>} Event listener for a form or a button.
          */
-        function guard(statusEl, fn) {
-            return function (event) {
+        function guard(statusElement, handler) {
+            return async function (event) {
                 event.preventDefault();
                 busy(true);
-                fn()
-                    .catch(function (e) {
-                        status(statusEl, e.message, true);
-                    })
-                    .then(function () {
-                        busy(false);
-                    });
+                try {
+                    await handler();
+                } catch (error) {
+                    status(statusElement, error.message, true);
+                }
+                busy(false);
             };
         }
 
         /**
          * Splits a list into smaller lists of a fixed size.
-         *
-         * @param {Array<any>} list The list to split.
+         * @param {Array<unknown>} list The list to split.
          * @param {number} size Largest number of items in one part.
-         * @returns {Array<Array<any>>} The parts, in the same order.
+         * @returns {Array<Array<unknown>>} The parts, in the same order.
          */
         function chunks(list, size) {
-            var out = [];
-            for (var i = 0; i < list.length; i += size) {
-                out.push(list.slice(i, i + size));
+            const out = [];
+            for (let start = 0; start < list.length; start += size) {
+                out.push(list.slice(start, start + size));
             }
             return out;
         }
 
         /**
          * Shows a text in the status line.
-         *
-         * @param {HTMLElement} el Element that shows the status text.
+         * @param {HTMLElement} element Element that shows the status text.
          * @param {string} [text] The text to show. Without it the line is cleared.
          * @param {boolean} [isError] True to show the text as an error.
          * @returns {void}
          */
-        function status(el, text, isError) {
-            el.textContent = text || '';
-            el.classList.toggle('jt-error', !!isError);
+        function status(element, text, isError) {
+            element.textContent = text || '';
+            element.classList.toggle('jt-error', !!isError);
         }
 
         /**
          * Shows rows as a table. It replaces what was in the wrapper before.
-         *
          * @param {HTMLElement} wrap Element that holds the table.
          * @param {Array<{key: string, label: string}>} columns Columns to show.
          * @param {Array<object>} rows One object per row. The column key names the property to show.
          * @returns {void}
          */
         function table(wrap, columns, rows) {
-            var t = document.createElement('table');
-            var head = t.createTHead().insertRow();
-            columns.forEach(function (c) {
-                var th = document.createElement('th');
+            const t = document.createElement('table');
+            const head = t.createTHead().insertRow();
+            for (const c of columns) {
+                const th = document.createElement('th');
                 th.textContent = c.label;
-                head.appendChild(th);
-            });
-            var body = t.createTBody();
-            rows.forEach(function (r) {
-                var tr = body.insertRow();
-                columns.forEach(function (c) {
-                    var td = tr.insertCell();
-                    var value = r[c.key] == null ? '' : String(r[c.key]);
+                head.append(th);
+            }
+            const body = t.createTBody();
+            for (const r of rows) {
+                const tr = body.insertRow();
+                for (const c of columns) {
+                    const td = tr.insertCell();
+                    const value = String(r[c.key] ?? '');
                     td.textContent = value;
                     td.title = value;
-                });
-            });
+                }
+            }
             wrap.replaceChildren(t);
+        }
+
+        /**
+         * Turns one value into a CSV cell. It adds quotes when the value needs them.
+         * @param {unknown} value The value to write.
+         * @returns {string} The text of the cell.
+         */
+        function cell(value) {
+            const s = String(value ?? '');
+            return /[",\r\n]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;
         }
 
         /**
          * Offers rows as a CSV file download. The file starts with a byte order mark, so Excel reads
          * special characters correctly.
-         *
          * @param {string} filename Name of the file.
          * @param {Array<{key: string, label: string}>} columns Columns to write.
          * @param {Array<object>} rows One object per row.
          * @returns {void}
          */
         function download(filename, columns, rows) {
-            /**
-             * Turns one value into a CSV cell. It adds quotes when the value needs them.
-             *
-             * @param {any} value The value to write.
-             * @returns {string} The text of the cell.
-             */
-            function cell(value) {
-                var s = value == null ? '' : String(value);
-                return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-            }
-            var lines = [
+            const lines = [
                 columns
                     .map(function (c) {
                         return cell(c.label);
                     })
                     .join(',')
             ];
-            rows.forEach(function (r) {
+            for (const r of rows) {
                 lines.push(
                     columns
                         .map(function (c) {
@@ -632,9 +597,9 @@
                         })
                         .join(',')
                 );
-            });
-            var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-            var a = document.createElement('a');
+            }
+            const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+            const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
             a.download = filename;
             a.click();
@@ -644,7 +609,6 @@
         /**
          * Says how old cached data is, for the status line. Journeys are not read from Marketing
          * Cloud on every request: the server keeps them for a few minutes.
-         *
          * @param {string} what What the text is about, for example "List".
          * @param {object} data Answer of the server with ageSeconds and keptMinutes.
          * @returns {string} For example "List read 7 minutes ago, kept for up to 15 minutes." Empty when
@@ -654,37 +618,35 @@
             if (!data.keptMinutes) {
                 return '';
             }
-            var minutes = Math.floor((data.ageSeconds || 0) / 60);
-            var when = minutes < 1 ? 'just now' : minutes + (minutes === 1 ? ' minute ago' : ' minutes ago');
+            const minutes = Math.floor((data.ageSeconds || 0) / 60);
+            const when = minutes < 1 ? 'just now' : minutes + (minutes === 1 ? ' minute ago' : ' minutes ago');
             return what + ' read ' + when + ', kept for up to ' + data.keptMinutes + ' minutes.';
         }
 
         /**
          * Loads the running journeys and fills the select box with them.
-         *
          * @param {HTMLSelectElement} select Select box to fill.
-         * @param {HTMLElement} statusEl Element that shows the status text.
+         * @param {HTMLElement} statusElement Element that shows the status text.
          * @param {boolean} [reload] True to skip the cache of the server from now on.
          * @returns {Promise<Array<object>>} The journeys, sorted by name.
          */
-        function fillJourneys(select, statusEl, reload) {
+        async function fillJourneys(select, statusElement, reload) {
             if (reload) {
-                fresh = true;
+                isFresh = true;
             }
-            status(statusEl, 'Loading journeys ...');
-            return allJourneys(function (done, total) {
-                status(statusEl, 'Loading journeys ... ' + done + ' of ' + total);
-            }).then(function (list) {
-                select.replaceChildren();
-                list.forEach(function (j) {
-                    var o = document.createElement('option');
-                    o.value = j.key;
-                    o.textContent = j.name + ' (v' + j.version + ')';
-                    select.appendChild(o);
-                });
-                status(statusEl, list.length + ' running journeys. ' + ageText('List', list));
-                return list;
+            status(statusElement, 'Loading journeys ...');
+            const list = await allJourneys(function (done, total) {
+                status(statusElement, 'Loading journeys ... ' + done + ' of ' + total);
             });
+            select.replaceChildren();
+            for (const journey of list) {
+                const option = document.createElement('option');
+                option.value = journey.key;
+                option.textContent = journey.name + ' (v' + journey.version + ')';
+                select.append(option);
+            }
+            status(statusElement, list.length + ' running journeys. ' + ageText('List', list));
+            return list;
         }
 
         return {

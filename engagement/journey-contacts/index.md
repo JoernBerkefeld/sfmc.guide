@@ -164,6 +164,12 @@ Limits:
 
 The tool is one login-protected CloudPage with two tabs:
 
+![The tab "Who entered a journey": a journey is picked, and a table lists made-up contacts with subscriber key, email, name, when they last entered, the number of entries, their last step and its status](/assets/images/code-samples/journey-lookup-who-entered.png)
+
+![The tab "Journeys of a contact": a search for a made-up email address lists five journeys the contact entered, each with the entry data extension it was found in and the time of the last entry](/assets/images/code-samples/journey-lookup-journeys-of-a-contact.png)
+
+The pictures show made-up journeys and contacts, not real data.
+
 - **Who entered a journey.** Pick a running journey. The tool lists the contacts with subscriber key, email, first name, last name, the time they last entered, how often they entered, their last step and its status.
 - **Journeys of a contact.** Enter an email address or a subscriber key. The tool lists the journeys the contact is in.
 

@@ -60,33 +60,45 @@
 
         <script>
             (function () {
-                /** Marketing Cloud keeps journey history for 30 days. */
-                var HISTORY_DAYS = 30;
-                /** Number of contact keys in one lookup of entry rows. */
-                var KEYS_PER_LOOKUP = 50;
-                /** One day in milliseconds. */
-                var DAY = 86400000;
+                /**
+                 * Marketing Cloud keeps journey history for 30 days.
+                 */
+                const HISTORY_DAYS = 30;
+                /**
+                 * Number of contact keys in one lookup of entry rows.
+                 */
+                const KEYS_PER_LOOKUP = 50;
+                /**
+                 * One day in milliseconds.
+                 */
+                const DAY = 86_400_000;
                 /**
                  * Finds an element of this page by its id.
-                 *
                  * @param {string} id The id of the element.
                  * @returns {HTMLElement} The element.
                  */
-                var $ = function (id) {
-                    return document.getElementById(id);
+                const $ = function (id) {
+                    return document.querySelector('#' + id);
                 };
-                /** Element that shows the status text. */
-                var statusEl = $('status');
-                /** Detail of the selected journey, or null while none is loaded. */
-                var detail = null;
-                /** The running journeys of the select box. */
-                var journeys = [];
-                /** What is on screen: the list of failed sends and the entry rows for the resend file. */
-                var view = { columns: [], rows: [], entryColumns: [], entryRows: [] };
+                /**
+                 * Element that shows the status text.
+                 */
+                const statusElement = $('status');
+                /**
+                 * Detail of the selected journey, or undefined while none is loaded.
+                 */
+                let detail;
+                /**
+                 * The running journeys of the select box.
+                 */
+                let journeys = [];
+                /**
+                 * What is on screen: the list of failed sends and the entry rows for the resend file.
+                 */
+                const view = { columns: [], rows: [], entryColumns: [], entryRows: [] };
 
                 /**
                  * Shows a text in the note box. Without a text the box is hidden.
-                 *
                  * @param {string} [text] The text to show.
                  * @returns {void}
                  */
@@ -97,19 +109,18 @@
 
                 /**
                  * Gives the local calendar date of a time, in the format of a date input.
-                 *
                  * @param {number} time Time in milliseconds.
                  * @returns {string} The date as YYYY-MM-DD.
                  */
                 function dateValue(time) {
                     // local calendar date, because the date inputs are read as local days
-                    var d = new Date(time);
+                    const date = new Date(time);
                     return (
-                        d.getFullYear() +
+                        date.getFullYear() +
                         '-' +
-                        String(d.getMonth() + 1).padStart(2, '0') +
+                        String(date.getMonth() + 1).padStart(2, '0') +
                         '-' +
-                        String(d.getDate()).padStart(2, '0')
+                        String(date.getDate()).padStart(2, '0')
                     );
                 }
 
@@ -117,61 +128,54 @@
                  * Picks the error text out of the messages of a history row.
                  * Journey history lists messages as "Type:..;Level:..;ErrorCode:..;Message:<text>;Parameters:[..]"
                  * joined by "|".
-                 *
                  * @param {string} [messages] Value of the column "Result.Messages".
                  * @returns {string} The message text, or the whole message when it has another format.
                  */
                 function reason(messages) {
-                    var parts = String(messages || '').split('|');
-                    var pick =
-                        parts.filter(function (part) {
-                            return part.indexOf('Level:Error') >= 0;
-                        })[0] || parts[parts.length - 1];
-                    var match = /Message:(.*?)(;Parameters:|$)/.exec(pick);
+                    const parts = String(messages || '').split('|');
+                    const pick = parts.find((part) => part.includes('Level:Error')) || parts.at(-1);
+                    const match = /Message:(.*?)(;Parameters:|$)/.exec(pick);
                     return match ? match[1] : pick;
                 }
 
                 /**
                  * Reads the selected journey and fills the list of its email activities.
-                 *
                  * @returns {Promise<void>} Resolves when the journey is loaded, or at once when none is selected.
                  */
-                function loadJourney() {
-                    detail = null;
-                    var journey = journeys.filter(function (j) {
-                        return j.key === $('journeySelect').value;
-                    })[0];
+                async function loadJourney() {
+                    detail = undefined;
+                    const journey = journeys.find((entry) => entry.key === $('journeySelect').value);
                     if (!journey) {
-                        return Promise.resolve();
+                        return;
                     }
-                    JT.status(statusEl, 'Reading journey ...');
-                    return JT.call('journey', { key: journey.key, version: journey.version, withVersions: true }).then(
-                        function (data) {
-                            detail = data;
-                            var select = $('activitySelect');
-                            select.length = 1;
-                            data.emails.forEach(function (email) {
-                                var o = document.createElement('option');
-                                o.value = email.name;
-                                o.textContent = email.name;
-                                select.appendChild(o);
-                            });
-                            JT.status(
-                                statusEl,
-                                data.emails.length +
-                                    ' email activities in "' +
-                                    data.name +
-                                    '". ' +
-                                    JT.ageText('Journey details', data)
-                            );
-                        }
+                    JT.status(statusElement, 'Reading journey ...');
+                    const data = await JT.call('journey', {
+                        key: journey.key,
+                        version: journey.version,
+                        withVersions: true
+                    });
+                    detail = data;
+                    const select = $('activitySelect');
+                    select.length = 1;
+                    for (const email of data.emails) {
+                        const option = document.createElement('option');
+                        option.value = email.name;
+                        option.textContent = email.name;
+                        select.append(option);
+                    }
+                    JT.status(
+                        statusElement,
+                        data.emails.length +
+                            ' email activities in "' +
+                            data.name +
+                            '". ' +
+                            JT.ageText('Journey details', data)
                     );
                 }
 
                 /**
                  * Finds the failed email sends of the journey in the chosen days.
                  * It then reads the entry rows of these contacts and shows both in one table.
-                 *
                  * @returns {Promise<void>} Resolves when the result is on screen.
                  */
                 async function run() {
@@ -186,13 +190,13 @@
                         throw new Error('The journey list is not loaded yet.');
                     }
                     // local calendar days: from the start of the first day to the end of the last one
-                    var first = new Date($('fromDate').value + 'T00:00:00');
-                    var last = new Date($('toDate').value + 'T00:00:00');
+                    const first = new Date($('fromDate').value + 'T00:00:00');
+                    const last = new Date($('toDate').value + 'T00:00:00');
                     if (!(first <= last)) {
                         throw new Error('The "From" date must not be after the "To" date.');
                     }
-                    var rangeEnd = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1);
-                    var activity = $('activitySelect').value;
+                    const rangeEnd = new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1);
+                    const activity = $('activitySelect').value;
                     // the URL now describes this search, so the link can be shared
                     JT.writeState({
                         journey: detail.key,
@@ -202,7 +206,7 @@
                     });
 
                     // 1. failed email sends from journey history
-                    var failed = [];
+                    const failed = [];
                     await JT.historySpan(
                         {
                             definitionIds: detail.versionIds,
@@ -213,13 +217,13 @@
                         first.getTime(),
                         Math.min(rangeEnd.getTime(), Date.now()),
                         function (slice, done, total) {
-                            slice.forEach(function (h) {
-                                if (!activity || h.ActivityName === activity) {
-                                    failed.push(h);
+                            for (const historyRow of slice) {
+                                if (!activity || historyRow.ActivityName === activity) {
+                                    failed.push(historyRow);
                                 }
-                            });
+                            }
                             JT.status(
-                                statusEl,
+                                statusElement,
                                 'Reading journey history ... ' +
                                     done +
                                     ' of ' +
@@ -232,50 +236,47 @@
                     );
 
                     // 2. the rows of these contacts in the entry data extension
-                    var de = detail.entry && detail.entry.de;
-                    var byKey = {};
-                    var severalRows = 0;
-                    var entryRows = [];
-                    var keys = [];
-                    failed.forEach(function (h) {
-                        if (h.ContactKey && keys.indexOf(h.ContactKey) < 0) {
-                            keys.push(h.ContactKey);
+                    const de = detail.entry && detail.entry.de;
+                    // the last entry row of each contact; the keys are text, as in the history rows
+                    const rowByKey = new Map();
+                    let severalRows = 0;
+                    const entryRows = [];
+                    const keys = [];
+                    for (const historyRow of failed) {
+                        if (historyRow.ContactKey && !keys.includes(historyRow.ContactKey)) {
+                            keys.push(historyRow.ContactKey);
                         }
-                    });
-                    var entryColumns = [];
+                    }
+                    let entryColumns = [];
                     if (de && de.keyField && keys.length > 0) {
-                        var fieldNames = de.fields.map(function (f) {
-                            return f.name;
-                        });
-                        var groups = JT.chunks(keys, KEYS_PER_LOOKUP);
-                        for (var g = 0; g < groups.length; g++) {
+                        const fieldNames = de.fields.map((field) => field.name);
+                        for (const group of JT.chunks(keys, KEYS_PER_LOOKUP)) {
                             JT.status(
-                                statusEl,
+                                statusElement,
                                 'Reading entry rows ... ' + entryRows.length + ' rows for ' + keys.length + ' contacts'
                             );
-                            var requestId = '';
+                            let requestId = '';
                             do {
-                                var batch = await JT.call('rows', {
+                                const batch = await JT.call('rows', {
                                     deKey: de.key,
                                     sig: de.sig,
                                     cols: fieldNames,
                                     field: de.keyField,
-                                    values: groups[g],
+                                    values: group,
                                     requestId: requestId
                                 });
-                                batch.rows.forEach(function (raw) {
+                                for (const raw of batch.rows) {
+                                    const contactKey = String(raw[de.keyField]);
                                     entryRows.push(raw);
-                                    if (byKey[raw[de.keyField]]) {
+                                    if (rowByKey.has(contactKey)) {
                                         severalRows++;
                                     }
-                                    byKey[raw[de.keyField]] = raw;
-                                });
+                                    rowByKey.set(contactKey, raw);
+                                }
                                 requestId = batch.more ? batch.requestId : '';
                             } while (requestId);
                         }
-                        entryColumns = fieldNames.map(function (name) {
-                            return { key: name, label: name };
-                        });
+                        entryColumns = fieldNames.map((name) => ({ key: name, label: name }));
                     }
 
                     // 3. one line per failed send, with the entry row next to it
@@ -283,23 +284,20 @@
                         { key: 'ContactKey', label: 'Subscriber key' },
                         { key: 'ActivityName', label: 'Email activity' },
                         { key: 'TransactionTime', label: 'Failed at' },
-                        { key: 'Reason', label: 'Reason' }
-                    ].concat(
-                        entryColumns.map(function (c) {
-                            return { key: 'entry:' + c.key, label: c.label };
-                        })
-                    );
-                    view.rows = failed.map(function (h) {
-                        var row = {
-                            ContactKey: h.ContactKey,
-                            ActivityName: h.ActivityName,
-                            TransactionTime: h.TransactionTime,
-                            Reason: reason(h['Result.Messages'])
+                        { key: 'Reason', label: 'Reason' },
+                        ...entryColumns.map((column) => ({ key: 'entry:' + column.key, label: column.label }))
+                    ];
+                    view.rows = failed.map(function (historyRow) {
+                        const row = {
+                            ContactKey: historyRow.ContactKey,
+                            ActivityName: historyRow.ActivityName,
+                            TransactionTime: historyRow.TransactionTime,
+                            Reason: reason(historyRow['Result.Messages'])
                         };
-                        var raw = byKey[h.ContactKey] || {};
-                        entryColumns.forEach(function (c) {
-                            row['entry:' + c.key] = raw[c.key];
-                        });
+                        const raw = rowByKey.get(String(historyRow.ContactKey)) || {};
+                        for (const column of entryColumns) {
+                            row['entry:' + column.key] = raw[column.key];
+                        }
                         return row;
                     });
                     view.entryColumns = entryColumns;
@@ -308,8 +306,8 @@
                     $('result').hidden = false;
                     $('exportAll').hidden = view.rows.length === 0;
                     $('exportRows').hidden = view.entryRows.length === 0;
-                    var missing = keys.length - Object.keys(byKey).length;
-                    var notes = [];
+                    const missing = keys.length - rowByKey.size;
+                    const notes = [];
                     if (!de || !de.keyField) {
                         notes.push(
                             'This journey has no entry data extension that can be read, so only the history is shown.'
@@ -327,20 +325,18 @@
                         'Journey history marks a send as failed for hard errors (for example an invalid address or a suppression list). Contacts skipped as held, unsubscribed or by an exclusion script are not marked as failed there.'
                     );
                     note(notes.join(' '));
-                    JT.status(statusEl, failed.length + ' failed sends for ' + keys.length + ' contacts.');
+                    JT.status(statusElement, failed.length + ' failed sends for ' + keys.length + ' contacts.');
                 }
 
-                $('journeySelect').addEventListener('change', JT.guard(statusEl, loadJourney));
+                $('journeySelect').addEventListener('change', JT.guard(statusElement, loadJourney));
                 $('reloadJourneys').addEventListener(
                     'click',
-                    JT.guard(statusEl, function () {
-                        return JT.fillJourneys($('journeySelect'), statusEl, true).then(function (list) {
-                            journeys = list;
-                            return loadJourney();
-                        });
+                    JT.guard(statusElement, async function () {
+                        journeys = await JT.fillJourneys($('journeySelect'), statusElement, true);
+                        await loadJourney();
                     })
                 );
-                $('form').addEventListener('submit', JT.guard(statusEl, run));
+                $('form').addEventListener('submit', JT.guard(statusElement, run));
                 $('exportRows').addEventListener('click', function () {
                     JT.download('journey-resend-rows.csv', view.entryColumns, view.entryRows);
                 });
@@ -348,7 +344,7 @@
                     JT.download('journey-failed-sends.csv', view.columns, view.rows);
                 });
 
-                var now = Date.now();
+                const now = Date.now();
                 $('toDate').value = dateValue(now);
                 $('fromDate').value = dateValue(now - 6 * DAY);
                 $('fromDate').min = dateValue(now - HISTORY_DAYS * DAY);
@@ -360,14 +356,11 @@
                  * State from the URL. A link with a state after "#" selects that journey, activity and
                  * dates and runs the search.
                  */
-                var linked = JT.readState();
-                /** True when the link names a running journey, so the search starts by itself. */
-                var runLink = false;
+                const linked = JT.readState();
 
                 /**
                  * Checks a date from the link. A date outside of the 30 days of history falls back to the
                  * nearest allowed day.
-                 *
                  * @param {string} [value] Date from the link as YYYY-MM-DD.
                  * @param {string} fallback Date to use when the value is not a date.
                  * @returns {string} A date that the date inputs accept.
@@ -380,45 +373,52 @@
                     if (value < $('fromDate').min) {
                         return $('fromDate').min;
                     }
-                    return value > $('toDate').max ? $('toDate').max : value;
+                    if (value > $('toDate').max) {
+                        return $('toDate').max;
+                    }
+                    return value;
                 }
 
-                JT.busy(true);
-                JT.fillJourneys($('journeySelect'), statusEl)
-                    .then(function (list) {
+                /**
+                 * Loads the running journeys when the page opens. When the link names a running journey,
+                 * it also selects that journey, its activity and dates and starts the search.
+                 * @returns {Promise<void>} Resolves when the page is ready.
+                 */
+                async function start() {
+                    // true when the link names a running journey, so the search starts by itself
+                    let shouldRunLink = false;
+                    JT.busy(true);
+                    try {
+                        const list = await JT.fillJourneys($('journeySelect'), statusElement);
                         journeys = list;
                         if (linked.journey) {
-                            var known = list.some(function (j) {
-                                return j.key === linked.journey;
-                            });
-                            if (!known) {
+                            const isKnown = list.some((entry) => entry.key === linked.journey);
+                            if (!isKnown) {
                                 throw new Error('The journey of this link is not running any more.');
                             }
                             $('journeySelect').value = linked.journey;
-                            runLink = true;
+                            shouldRunLink = true;
                         }
-                        return loadJourney();
-                    })
-                    .then(function () {
-                        if (runLink) {
+                        await loadJourney();
+                        if (shouldRunLink) {
                             $('fromDate').value = linkedDate(linked.from, $('fromDate').value);
                             $('toDate').value = linkedDate(linked.to, $('toDate').value);
-                            var wanted = Array.prototype.some.call($('activitySelect').options, function (o) {
-                                return o.value === linked.activity;
-                            });
-                            $('activitySelect').value = wanted ? linked.activity : '';
+                            const isWanted = [...$('activitySelect').options].some(
+                                (option) => option.value === linked.activity
+                            );
+                            $('activitySelect').value = isWanted ? linked.activity : '';
                         }
-                    })
-                    .catch(function (e) {
-                        runLink = false;
-                        JT.status(statusEl, e.message, true);
-                    })
-                    .then(function () {
-                        JT.busy(false);
-                        if (runLink) {
-                            $('form').requestSubmit();
-                        }
-                    });
+                    } catch (error) {
+                        shouldRunLink = false;
+                        JT.status(statusElement, error.message, true);
+                    }
+                    JT.busy(false);
+                    if (shouldRunLink) {
+                        $('form').requestSubmit();
+                    }
+                }
+
+                start();
             })();
         </script>
     </body>

@@ -39,6 +39,7 @@ const ALL_FILES = [...BUILDER_FILES, ...MODULE_FILES, ...TEST_FILES];
 // code readers copy is checked against the Marketing Cloud runtime.
 // scripts/build-code-samples.mjs turns them into the includes that the pages load.
 const CODE_SAMPLES = 'code-samples/';
+const CODE_SAMPLES_BROWSER = CODE_SAMPLES + '**/*.html/browser-*.mjs';
 
 /**
  * Limits a preset of eslint-plugin-sfmc to the code samples folder. The presets match
@@ -74,9 +75,6 @@ export default [
       'assets/js/search.js',
       'sw.js',
       'scripts/**',
-      // Styles and browser JavaScript only: no AMPscript and no server script, so the processor of
-      // eslint-plugin-sfmc finds nothing in it and ESLint then fails to parse the file as JavaScript.
-      'code-samples/journey-tools/client.html',
     ],
   },
   { files: ALL_FILES, ...js.configs.recommended },
@@ -149,6 +147,31 @@ export default [
   ...forCodeSamples(sfmc.configs.embedded),
   // REQUIRED after the unicorn preset: only the unicorn rules audited for SSJS stay on
   ...forCodeSamples(sfmc.unicornSsjs(eslintPluginUnicorn)),
+  // Browser scripts in the samples (eslint-plugin-sfmc 5.7.0+ extracts them as browser-*.mjs):
+  // normal JavaScript rules, no SFMC rules.
+  { files: [CODE_SAMPLES_BROWSER], ...js.configs.recommended },
+  { files: [CODE_SAMPLES_BROWSER], ...eslintPluginUnicorn.configs.recommended },
+  { files: [CODE_SAMPLES_BROWSER], ...jsdoc.configs['flat/recommended'] },
+  {
+    files: [CODE_SAMPLES_BROWSER],
+    languageOptions: {
+      globals: { ...globals.browser },
+    },
+    rules: {
+      // Standard starred JSDoc stays; this rule's autofix strips the asterisks.
+      'unicorn/no-asterisk-prefix-in-documentation-comments': 'off',
+      'jsdoc/require-jsdoc': ['error', { require: { FunctionDeclaration: true } }],
+    },
+  },
+  {
+    // The tool pages use the helper object JT that client.html defines.
+    // '**' because ESLint repeats the full path of the file in the name of an extracted block
+    files: [
+      CODE_SAMPLES + '**/journey-tools/journey-lookup.html/browser-*.mjs',
+      CODE_SAMPLES + '**/journey-tools/failed-sends.html/browser-*.mjs',
+    ],
+    languageOptions: { globals: { JT: 'readonly' } },
+  },
   {
     // Readers do not know this code: every function in the server scripts needs a JSDoc block.
     files: [CODE_SAMPLES + '**/*.html/*.js'],
