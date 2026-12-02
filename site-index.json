@@ -1393,6 +1393,13 @@
     "description": "Salesforce CLI workflows and verified operation limits for calculated insight definitions and runtime state."
   },
   {
+    "name": "CloudPages That Are Easy to Deploy: Keep the Code in a Content Block",
+    "url": "/engagement/cloudpage-code-in-content-block/",
+    "section": "Engagement",
+    "type": "page",
+    "description": "Keep the code of a CloudPage in a Content Builder code snippet block and load it with ContentBlockByKey, so it can be versioned in Git and deployed without publishing the page again."
+  },
+  {
     "name": "CMS DevOps",
     "url": "/next/cms-devops/",
     "section": "Next",
@@ -1559,6 +1566,13 @@
     "section": "Data Cloud DevOps",
     "type": "page",
     "description": "Salesforce CLI workflows and verified operation limits for Field relationship: FieldSrcTrgtRelationship."
+  },
+  {
+    "name": "Finding Failed Journey Sends and Preparing a Resend",
+    "url": "/engagement/journey-failed-sends/",
+    "section": "Engagement",
+    "type": "page",
+    "description": "How to find the contacts a Journey Builder email was not sent to, the reason, and their entry data extension rows for a resend, plus a CloudPage tool."
   },
   {
     "name": "Function Index",
@@ -2343,6 +2357,13 @@
     "section": "Engagement",
     "type": "page",
     "description": "Which Content Builder, CloudPages and Automation Studio script activity types keep AMPscript, SSJS and client-side JavaScript on save, by API and in the editor, tested live on Engagement."
+  },
+  {
+    "name": "Who Entered a Journey, and Which Journeys Is a Contact In",
+    "url": "/engagement/journey-contacts/",
+    "section": "Engagement",
+    "type": "page",
+    "description": "Ways to list the contacts that entered a Journey Builder journey and the journeys a contact entered: history, download API, data views and a CloudPage tool."
   },
   {
     "name": "Why the SFMC Language Service Is Great on Its Own, and Even Better With ESLint and Prettier",

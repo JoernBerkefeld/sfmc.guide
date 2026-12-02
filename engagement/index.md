@@ -24,6 +24,9 @@ The broader Engagement guides include practical material ported from the [SFMC C
 | [FAQ](/engagement/faq/) | Automations, CloudPages, emails, Journey Builder, admin |
 | [Querying Data Extensions with AMPscript](/engagement/querying-data/) | Which lookup function to use, a SQL-to-AMPscript cheat sheet and a tested example per function |
 | [Where AMPscript, SSJS and JavaScript can be saved](/engagement/code-persistence/) | Which content types keep or silently remove each kind of code on save, by API and in the editor |
+| [CloudPages that are easy to deploy](/engagement/cloudpage-code-in-content-block/) | Keep the code of a CloudPage in a code snippet block, load it with `ContentBlockByKey`, and deploy changes without publishing the page again |
+| [Who entered a journey, and which journeys a contact is in](/engagement/journey-contacts/) | Journey Builder history, its download API, data views and a login-protected CloudPage tool, each with its limits |
+| [Finding failed journey sends and preparing a resend](/engagement/journey-failed-sends/) | Where to find contacts whose journey email was not sent, the reason, and their entry rows for a resend |
 | [Einstein Recommendations](/engagement/einstein/recommendation/) | Recommendation scenarios |
 | [Encryption](/engagement/encryption/) | Crypto patterns in Engagement |
 | [MobilePush setup](/engagement/mobilepush/) | App and Marketing Cloud setup for push, contact key and device registration, consent, troubleshooting |

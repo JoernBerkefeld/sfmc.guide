@@ -1,0 +1,651 @@
+{% raw %}<script runat="server">
+    /* Journey Tools - shared server library (SSJS).
+       Included first by every Journey Tools page via ContentBlockByKey.
+       Values written as __JT_...__ are filled in by scripts/journey-tools-build.mjs.
+
+       The login (Web App with authorization code, checked on the CloudPage itself) follows two articles:
+       - Zuzanna Jarczynska, "Securing Marketing Cloud Apps hosted on CloudPages":
+         https://sfmarketing.cloud/2021/08/09/securing-marketing-cloud-apps-hosted-on-cloudpages/
+       - Mateusz Dabrowski, "Solve with Cloud Page Apps":
+         https://mateuszdabrowski.pl/docs/salesforce/marketing-cloud-engagement/ssjs/snippets/sfmc-cloud-page-apps/ */
+    Platform.Load('core', '1.1.5');
+
+    var jtCfg = {
+        subdomain: '__JT_SUBDOMAIN__',
+        mid: '__JT_MID__',
+        /* test mode: no SFMC login; the page only opens with ?k=<testKey> and uses the
+           server-to-server credentials below. Set to false once the Web App is configured. */
+        testMode: '__JT_TEST_MODE__' != 'off',
+        testKey: '__JT_TEST_KEY__',
+        s2sClientId: '__JT_S2S_CLIENT_ID__',
+        s2sClientSecret: '__JT_S2S_CLIENT_SECRET__',
+        /* Installed Package > API Integration > Web App (redirect URIs = the CloudPage URLs) */
+        webClientId: '__JT_WEB_CLIENT_ID__',
+        webClientSecret: '__JT_WEB_CLIENT_SECRET__',
+        sessionDe: 'JourneyTools_Session',
+        sessionHours: 8,
+        maxVersions: 10
+    };
+    var jtAuthBase = 'https://' + jtCfg.subdomain + '.auth.marketingcloudapis.com';
+    var jtRestBase = 'https://' + jtCfg.subdomain + '.rest.marketingcloudapis.com';
+    var jtProxy = null;
+
+    function jtStr(value) {
+        if (value === null || typeof value == 'undefined') {
+            return '';
+        }
+        return '' + value;
+    }
+
+    function jtNow() {
+        return new Date().getTime();
+    }
+
+    function jtHttp(method, url, token, body, headerName, headerValue) {
+        var req = new Script.Util.HttpRequest(url);
+        req.emptyContentHandling = 0;
+        req.retries = 1;
+        req.continueOnError = true;
+        req.method = method;
+        if (token) {
+            req.setHeader('Authorization', 'Bearer ' + token);
+        }
+        if (headerName) {
+            req.setHeader(headerName, headerValue);
+        }
+        if (body) {
+            req.contentType = 'application/json';
+            req.postData = body;
+        }
+        var resp = req.send();
+        return { status: Number(resp.statusCode), text: String(resp.content) };
+    }
+
+    function jtRest(session, method, path, bodyObject, headerName, headerValue) {
+        var body = bodyObject ? Platform.Function.Stringify(bodyObject) : null;
+        var res = jtHttp(method, jtRestBase + path, session.token, body, headerName, headerValue);
+        res.data = null;
+        if (res.text && (res.text.charAt(0) == '{' || res.text.charAt(0) == '[')) {
+            res.data = Platform.Function.ParseJSON(res.text + '');
+        }
+        return res;
+    }
+
+    /* ---------- session + login ---------- */
+
+    function jtFetchToken(payload, clientId, clientSecret) {
+        payload.client_id = clientId;
+        payload.client_secret = clientSecret;
+        var res = jtHttp('POST', jtAuthBase + '/v2/token', null, Platform.Function.Stringify(payload));
+        var data = res.status == 200 ? Platform.Function.ParseJSON(res.text + '') : null;
+        if (!data || !data.access_token) {
+            throw new Error('Token request failed with status ' + res.status);
+        }
+        return data;
+    }
+
+    function jtSessionLoad(sid) {
+        var rows = Platform.Function.LookupRows(jtCfg.sessionDe, 'sid', sid);
+        if (!rows || rows.length < 1) {
+            return null;
+        }
+        var row = rows[0];
+        return {
+            sid: jtStr(row.sid),
+            csrf: jtStr(row.csrf),
+            secret: jtStr(row.secret),
+            mode: jtStr(row.mode),
+            token: jtStr(row.token),
+            refreshToken: jtStr(row.refreshToken),
+            tokenExpires: Number(jtStr(row.tokenExpires)),
+            sessionExpires: Number(jtStr(row.sessionExpires)),
+            userName: jtStr(row.userName)
+        };
+    }
+
+    function jtSessionSave(session) {
+        Platform.Function.UpsertData(
+            jtCfg.sessionDe,
+            ['sid'],
+            [session.sid],
+            ['csrf', 'secret', 'mode', 'token', 'refreshToken', 'tokenExpires', 'sessionExpires', 'userName'],
+            [
+                session.csrf,
+                session.secret,
+                session.mode,
+                session.token,
+                session.refreshToken,
+                '' + session.tokenExpires,
+                '' + session.sessionExpires,
+                session.userName
+            ]
+        );
+    }
+
+    function jtApplyToken(session, tokenData) {
+        session.token = jtStr(tokenData.access_token);
+        if (tokenData.refresh_token) {
+            session.refreshToken = jtStr(tokenData.refresh_token);
+        }
+        session.tokenExpires = jtNow() + Number(tokenData.expires_in) * 1000;
+    }
+
+    function jtRefreshToken(session) {
+        var tokenData;
+        if (session.mode == 'test') {
+            tokenData = jtFetchToken(
+                { grant_type: 'client_credentials', account_id: jtCfg.mid },
+                jtCfg.s2sClientId,
+                jtCfg.s2sClientSecret
+            );
+        } else {
+            tokenData = jtFetchToken(
+                { grant_type: 'refresh_token', refresh_token: session.refreshToken, account_id: jtCfg.mid },
+                jtCfg.webClientId,
+                jtCfg.webClientSecret
+            );
+        }
+        jtApplyToken(session, tokenData);
+        jtSessionSave(session);
+    }
+
+    function jtSessionCreate(mode, tokenData, userName) {
+        var session = {
+            sid: Platform.Function.GUID() + Platform.Function.GUID(),
+            csrf: Platform.Function.GUID(),
+            /* never sent to the browser; signs the data extension keys the session may read */
+            secret: Platform.Function.GUID() + Platform.Function.GUID(),
+            mode: mode,
+            token: '',
+            refreshToken: '',
+            tokenExpires: 0,
+            sessionExpires: jtNow() + jtCfg.sessionHours * 3600000,
+            userName: userName
+        };
+        jtApplyToken(session, tokenData);
+        jtSessionSave(session);
+        Platform.Response.SetCookie('jt_sid', session.sid, new Date(session.sessionExpires), true);
+        return session;
+    }
+
+    function jtPageUrl() {
+        var url = jtStr(Platform.Request.RequestURL);
+        var cut = url.indexOf('?');
+        if (cut >= 0) {
+            url = url.substring(0, cut);
+        }
+        if (url.indexOf('http') != 0) {
+            url = 'https://' + url;
+        }
+        return url;
+    }
+
+    /* Signature that ties a data extension key to this session (see jtActionJourney / jtActionRows). */
+    function jtSign(session, deKey) {
+        Platform.Variable.SetValue('@jtSignInput', session.secret + '|' + deKey);
+        /* the AMPscript delimiters are built from fragments so the page preprocessor leaves them alone */
+        // eslint-disable-next-line sfmc/ssjs-no-treatascontent-injection -- constant fragments only; the value travels in @jtSignInput
+        return jtStr(Platform.Function.TreatAsContent('%' + '%=SHA256(@jtSignInput)=%' + '%'));
+    }
+
+    function jtTokenIsFresh(session) {
+        return session.tokenExpires - 120000 > jtNow();
+    }
+
+    /* Returns { ok: true, session } | { ok: false, error } | { redirect: url }. Fails closed. */
+    function jtAuth(isXhr) {
+        var sid = jtStr(Platform.Request.GetCookieValue('jt_sid'));
+        var wantedMode = jtCfg.testMode ? 'test' : 'web';
+        if (sid) {
+            var session = jtSessionLoad(sid);
+            if (session && session.mode == wantedMode && session.sessionExpires > jtNow()) {
+                if (!jtTokenIsFresh(session)) {
+                    try {
+                        jtRefreshToken(session);
+                    } catch (refreshError) {
+                        /* a parallel request may have used the refresh token already: take its result */
+                        session = jtSessionLoad(sid);
+                        if (!session || !jtTokenIsFresh(session)) {
+                            session = null;
+                        }
+                    }
+                }
+                if (session) {
+                    return { ok: true, session: session };
+                }
+            } else if (session) {
+                Platform.Function.DeleteData(jtCfg.sessionDe, ['sid'], [sid]);
+            }
+        }
+        if (isXhr) {
+            return { ok: false, error: 'Session expired. Reload the page.' };
+        }
+        if (jtCfg.testMode) {
+            if (jtCfg.testKey.length < 24 || !jtCfg.s2sClientId || !jtCfg.s2sClientSecret) {
+                return { ok: false, error: 'Test mode is not configured.' };
+            }
+            if (jtStr(Platform.Request.GetQueryStringParameter('k')) !== jtCfg.testKey) {
+                return { ok: false, error: 'Access denied.' };
+            }
+            var testToken = jtFetchToken(
+                { grant_type: 'client_credentials', account_id: jtCfg.mid },
+                jtCfg.s2sClientId,
+                jtCfg.s2sClientSecret
+            );
+            return { ok: true, session: jtSessionCreate('test', testToken, 'test mode') };
+        }
+        if (!jtCfg.webClientId || !jtCfg.webClientSecret) {
+            return { ok: false, error: 'Login is not configured.' };
+        }
+        var pageUrl = jtPageUrl();
+        var code = jtStr(Platform.Request.GetQueryStringParameter('code'));
+        if (!code) {
+            if (jtStr(Platform.Request.GetQueryStringParameter('error'))) {
+                return { ok: false, error: 'Login was refused by Marketing Cloud.' };
+            }
+            var newState = Platform.Function.GUID();
+            Platform.Response.SetCookie('jt_state', newState, new Date(jtNow() + 600000), true);
+            return {
+                redirect:
+                    jtAuthBase +
+                    '/v2/authorize?response_type=code&client_id=' +
+                    encodeURIComponent(jtCfg.webClientId) +
+                    '&redirect_uri=' +
+                    encodeURIComponent(pageUrl) +
+                    '&state=' +
+                    newState
+            };
+        }
+        var state = jtStr(Platform.Request.GetQueryStringParameter('state'));
+        var expected = jtStr(Platform.Request.GetCookieValue('jt_state'));
+        Platform.Response.SetCookie('jt_state', '', new Date(2000, 0, 1), true);
+        if (!state || state !== expected) {
+            return { ok: false, error: 'Login state mismatch. Open the page again.' };
+        }
+        var webToken = jtFetchToken(
+            { grant_type: 'authorization_code', code: code, redirect_uri: pageUrl, account_id: jtCfg.mid },
+            jtCfg.webClientId,
+            jtCfg.webClientSecret
+        );
+        /* the token must belong to the business unit of this page: rows are read in the page's business unit */
+        var info = jtHttp('GET', jtAuthBase + '/v2/userinfo', jtStr(webToken.access_token), null);
+        var parsed = info.status == 200 ? Platform.Function.ParseJSON(info.text + '') : null;
+        if (!parsed || !parsed.user || !parsed.organization) {
+            return { ok: false, error: 'Login failed: user details could not be read.' };
+        }
+        if (jtStr(parsed.organization.member_id) !== jtCfg.mid) {
+            return { ok: false, error: 'Login failed: your user has no access to this business unit.' };
+        }
+        jtSessionCreate('web', webToken, jtStr(parsed.user.name));
+        return { redirect: pageUrl };
+    }
+
+    /* ---------- data helpers ---------- */
+
+    function jtGetProxy() {
+        if (!jtProxy) {
+            jtProxy = new Script.Util.WSProxy();
+            jtProxy.setClientId({ ID: Number(jtCfg.mid) });
+        }
+        return jtProxy;
+    }
+
+    function jtNormName(name) {
+        return jtStr(name)
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, '');
+    }
+
+    function jtPickField(fields, names) {
+        var i, j;
+        for (j = 0; j < names.length; j++) {
+            for (i = 0; i < fields.length; i++) {
+                /* fields of Salesforce entry events are named "Object:Relation:Field" */
+                var full = jtStr(fields[i].name);
+                if (jtNormName(full) == names[j] || jtNormName(full.substring(full.lastIndexOf(':') + 1)) == names[j]) {
+                    return fields[i].name;
+                }
+            }
+        }
+        return '';
+    }
+
+    /* Name, key and fields of a data extension, plus the fields that hold key, email and names. */
+    function jtDeMeta(objectId) {
+        var proxy = jtGetProxy();
+        var res = proxy.retrieve(
+            'DataExtension',
+            ['Name', 'CustomerKey', 'ObjectID', 'IsSendable', 'SendableDataExtensionField.Name'],
+            { Property: 'ObjectID', SimpleOperator: 'equals', Value: objectId }
+        );
+        if (!res || !res.Results || res.Results.length < 1) {
+            return null;
+        }
+        var de = res.Results[0];
+        var meta = {
+            name: jtStr(de.Name),
+            key: jtStr(de.CustomerKey),
+            fields: [],
+            keyField: '',
+            emailField: '',
+            firstNameField: '',
+            lastNameField: ''
+        };
+        var fieldRes = proxy.retrieve('DataExtensionField', ['Name', 'FieldType', 'Ordinal'], {
+            Property: 'DataExtension.CustomerKey',
+            SimpleOperator: 'equals',
+            Value: meta.key
+        });
+        var i;
+        var list = fieldRes && fieldRes.Results ? fieldRes.Results : [];
+        for (i = 0; i < list.length; i++) {
+            meta.fields.push({
+                name: jtStr(list[i].Name),
+                type: jtStr(list[i].FieldType),
+                ordinal: Number(jtStr(list[i].Ordinal))
+            });
+        }
+        meta.fields.sort(function (a, b) {
+            return a.ordinal - b.ordinal;
+        });
+        if (de.SendableDataExtensionField) {
+            meta.keyField = jtStr(de.SendableDataExtensionField.Name);
+        }
+        if (!meta.keyField) {
+            meta.keyField = jtPickField(meta.fields, ['subscriberkey', 'contactkey', 'contactid', 'subscriberid']);
+        }
+        for (i = 0; i < meta.fields.length; i++) {
+            if (meta.fields[i].type == 'EmailAddress') {
+                meta.emailField = meta.fields[i].name;
+                break;
+            }
+        }
+        if (!meta.emailField) {
+            meta.emailField = jtPickField(meta.fields, ['emailaddress', 'email', 'mail']);
+        }
+        meta.firstNameField = jtPickField(meta.fields, ['firstname', 'vorname', 'givenname', 'fname']);
+        meta.lastNameField = jtPickField(meta.fields, ['lastname', 'nachname', 'surname', 'familyname', 'lname']);
+        return meta;
+    }
+
+    function jtCsv(text) {
+        var rows = [];
+        var row = [];
+        var i = 0;
+        var n = text.length;
+        var field, quote, comma, newline, end, next;
+        while (i < n) {
+            if (text.charAt(i) == '"') {
+                field = '';
+                i++;
+                while (true) {
+                    quote = text.indexOf('"', i);
+                    if (quote < 0) {
+                        field += text.substring(i);
+                        i = n;
+                        break;
+                    }
+                    field += text.substring(i, quote);
+                    if (text.charAt(quote + 1) == '"') {
+                        field += '"';
+                        i = quote + 2;
+                    } else {
+                        i = quote + 1;
+                        break;
+                    }
+                }
+            } else {
+                comma = text.indexOf(',', i);
+                newline = text.indexOf('\n', i);
+                end = n;
+                if (comma >= 0 && comma < end) {
+                    end = comma;
+                }
+                if (newline >= 0 && newline < end) {
+                    end = newline;
+                }
+                field = text.substring(i, end);
+                if (field.length > 0 && field.charAt(field.length - 1) == '\r') {
+                    field = field.substring(0, field.length - 1);
+                }
+                i = end;
+            }
+            row.push(field);
+            next = text.charAt(i);
+            if (next == ',') {
+                i++;
+                if (i >= n) {
+                    row.push('');
+                }
+                continue;
+            }
+            if (next == '\r') {
+                i++;
+            }
+            if (text.charAt(i) == '\n') {
+                i++;
+            }
+            rows.push(row);
+            row = [];
+        }
+        if (row.length > 0) {
+            rows.push(row);
+        }
+        return rows;
+    }
+
+    /* ---------- actions (one small unit of work each; the browser drives the loops) ---------- */
+
+    /* One page of running journeys. */
+    function jtActionJourneys(session, p) {
+        var page = Number(p.page) || 1;
+        var res = jtRest(
+            session,
+            'GET',
+            '/interaction/v1/interactions?status=Published&mostRecentVersionOnly=false&$pageSize=50&$page=' + page
+        );
+        if (res.status != 200 || !res.data) {
+            throw new Error('Journey list failed with status ' + res.status);
+        }
+        var items = res.data.items || [];
+        var out = [];
+        for (var i = 0; i < items.length; i++) {
+            out.push({
+                id: jtStr(items[i].id),
+                key: jtStr(items[i].key),
+                name: jtStr(items[i].name),
+                version: Number(items[i].version),
+                type: jtStr(items[i].definitionType)
+            });
+        }
+        return { page: page, count: Number(res.data.count), items: out };
+    }
+
+    /* One journey: email activities, entry source and its data extension, version ids. */
+    function jtActionJourney(session, p) {
+        var path = '/interaction/v1/interactions/key:' + encodeURIComponent(jtStr(p.key));
+        /* read the running version: the newest version of a journey can be a draft */
+        var res = jtRest(session, 'GET', path + '?extras=activities&versionNumber=' + Number(p.version));
+        if (res.status != 200 || !res.data) {
+            throw new Error('Journey read failed with status ' + res.status);
+        }
+        var j = res.data;
+        var out = {
+            id: jtStr(j.id),
+            key: jtStr(j.key),
+            name: jtStr(j.name),
+            version: Number(j.version),
+            /* journey history names a journey version by its definitionId; id is the same for all versions */
+            versionIds: [jtStr(j.definitionId)],
+            emails: [],
+            entryType: '',
+            entry: null
+        };
+        var i;
+        var acts = j.activities || [];
+        for (i = 0; i < acts.length; i++) {
+            if (jtStr(acts[i].type).toUpperCase() == 'EMAILV2') {
+                out.emails.push({ id: jtStr(acts[i].id), name: jtStr(acts[i].name) });
+            }
+        }
+        var trigger = j.triggers && j.triggers.length > 0 ? j.triggers[0] : null;
+        var eventKey = '';
+        if (trigger) {
+            out.entryType = jtStr(trigger.type);
+            if (trigger.metaData) {
+                eventKey = jtStr(trigger.metaData.eventDefinitionKey);
+            }
+        }
+        if (eventKey) {
+            var ev = jtRest(session, 'GET', '/interaction/v1/eventDefinitions/key:' + encodeURIComponent(eventKey));
+            if (ev.status == 200 && ev.data) {
+                out.entry = {
+                    eventKey: eventKey,
+                    eventName: jtStr(ev.data.name),
+                    eventType: jtStr(ev.data.type),
+                    deName: jtStr(ev.data.dataExtensionName),
+                    de: null
+                };
+                if (ev.data.dataExtensionId) {
+                    out.entry.de = jtDeMeta(jtStr(ev.data.dataExtensionId));
+                    if (out.entry.de) {
+                        out.entry.de.sig = jtSign(session, out.entry.de.key);
+                    }
+                }
+            }
+        }
+        if (p.withVersions) {
+            var oldest = out.version - jtCfg.maxVersions + 1;
+            if (oldest < 1) {
+                oldest = 1;
+            }
+            for (i = out.version - 1; i >= oldest; i--) {
+                var older = jtRest(session, 'GET', path + '?versionNumber=' + i);
+                if (older.status == 200 && older.data && older.data.definitionId) {
+                    out.versionIds.push(jtStr(older.data.definitionId));
+                }
+            }
+        }
+        return out;
+    }
+
+    /* One batch of data extension rows; filter by one field (equals / IN) or continue a batch. */
+    function jtActionRows(session, p) {
+        /* only data extensions that the journey action handed to this session can be read */
+        if (!session.secret || !p.sig || jtStr(p.sig) !== jtSign(session, jtStr(p.deKey))) {
+            throw new Error('This data extension was not opened through a journey.');
+        }
+        var proxy = jtGetProxy();
+        var objectType = 'DataExtensionObject[' + jtStr(p.deKey) + ']';
+        var res;
+        if (p.requestId) {
+            /* getNextBatch fails for long data extension keys ("Data extension does not exist: <key cut off>") */
+            res = proxy.retrieve(objectType, p.cols, null, { BatchSize: 2500 }, { ContinueRequest: jtStr(p.requestId) });
+        } else if (p.field && p.values && p.values.length > 0) {
+            var filter = { Property: jtStr(p.field), SimpleOperator: 'equals', Value: p.values[0] };
+            if (p.values.length > 1) {
+                filter = { Property: jtStr(p.field), SimpleOperator: 'IN', Value: p.values };
+            }
+            res = proxy.retrieve(objectType, p.cols, filter);
+        } else {
+            res = proxy.retrieve(objectType, p.cols);
+        }
+        if (!res || (jtStr(res.Status) != 'OK' && jtStr(res.Status) != 'MoreDataAvailable')) {
+            throw new Error('Row read failed: ' + (res ? jtStr(res.Status) : 'no response'));
+        }
+        var rows = [];
+        var list = res.Results || [];
+        for (var i = 0; i < list.length; i++) {
+            var props = list[i].Properties || [];
+            var row = {};
+            for (var k = 0; k < props.length; k++) {
+                row[jtStr(props[k].Name)] = jtStr(props[k].Value);
+            }
+            rows.push(row);
+        }
+        return { rows: rows, more: res.HasMoreRows ? true : false, requestId: jtStr(res.RequestID) };
+    }
+
+    /* One slice of journey history (last 30 days are kept by Marketing Cloud). */
+    function jtActionHistory(session, p) {
+        var columns = jtStr(p.columns);
+        if (!columns || columns.replace(/[A-Za-z.,]/g, '') != '') {
+            throw new Error('Invalid column list');
+        }
+        var body = { start: jtStr(p.start), end: jtStr(p.end) };
+        var names = ['definitionIds', 'contactKeys', 'activityTypes', 'statuses'];
+        for (var i = 0; i < names.length; i++) {
+            if (p[names[i]] && p[names[i]].length > 0) {
+                body[names[i]] = p[names[i]];
+            }
+        }
+        var res = jtHttp(
+            'POST',
+            jtRestBase + '/interaction/v1/interactions/journeyhistory/download?format=csv&columns=' + columns,
+            session.token,
+            Platform.Function.Stringify(body),
+            'x-direct-pipe',
+            'true'
+        );
+        if (res.status != 200) {
+            throw new Error('Journey history failed with status ' + res.status + ': ' + res.text.substring(0, 300));
+        }
+        var table = jtCsv(res.text);
+        var header = table.length > 0 ? table.shift() : [];
+        return { columns: header, rows: table };
+    }
+
+    /* Entry point: answers an XHR (form field "action") or prepares the HTML page. */
+    function jtRun() {
+        var action = jtStr(Platform.Request.GetFormField('action'));
+        var auth;
+        try {
+            auth = jtAuth(action ? true : false);
+        } catch (authError) {
+            auth = { ok: false, error: jtStr(authError.message || authError) };
+        }
+        if (action) {
+            Platform.Variable.SetValue('@jtSkipHtml', '1');
+            var out;
+            if (!auth.ok) {
+                out = { ok: false, relogin: true, error: auth.error };
+            } else if (jtStr(Platform.Request.GetFormField('csrf')) !== auth.session.csrf) {
+                out = { ok: false, error: 'Invalid request token. Reload the page.' };
+            } else {
+                try {
+                    var p = Platform.Function.ParseJSON(jtStr(Platform.Request.GetFormField('payload')) + '') || {};
+                    if (action == 'journeys') {
+                        out = { ok: true, data: jtActionJourneys(auth.session, p) };
+                    } else if (action == 'journey') {
+                        out = { ok: true, data: jtActionJourney(auth.session, p) };
+                    } else if (action == 'rows') {
+                        out = { ok: true, data: jtActionRows(auth.session, p) };
+                    } else if (action == 'history') {
+                        out = { ok: true, data: jtActionHistory(auth.session, p) };
+                    } else {
+                        out = { ok: false, error: 'Unknown action' };
+                    }
+                } catch (actionError) {
+                    out = { ok: false, error: jtStr(actionError.message || actionError) };
+                }
+            }
+            Platform.Response.Write('@@JT_BEGIN@@' + Platform.Function.Stringify(out) + '@@JT_END@@');
+            return;
+        }
+        if (auth.redirect) {
+            /* outside of any try block: a redirect inside try ends up in its catch */
+            Platform.Variable.SetValue('@jtSkipHtml', '1');
+            Platform.Response.Redirect(auth.redirect, false);
+            return;
+        }
+        if (!auth.ok) {
+            Platform.Variable.SetValue('@jtSkipHtml', '1');
+            Platform.Response.Write('<!doctype html><title>Journey Tools</title><p>' + jtStr(auth.error).replace(/[<>&"']/g, '') + '</p>');
+            return;
+        }
+        Platform.Variable.SetValue('@jtCsrf', auth.session.csrf);
+        Platform.Variable.SetValue('@jtUser', auth.session.userName.replace(/[<>&"']/g, ''));
+        Platform.Variable.SetValue('@jtTestMode', jtCfg.testMode ? '1' : '0');
+    }
+</script>
+{% endraw %}

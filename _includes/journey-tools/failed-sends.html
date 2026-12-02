@@ -1,0 +1,252 @@
+{% raw %}%%=ContentBlockByKey("JourneyTools_Lib")=%%<script runat="server">
+    jtRun();
+</script>%%[ IF @jtSkipHtml != "1" THEN ]%%<!doctype html>
+<html lang="en" data-jt-csrf="%%=v(@jtCsrf)=%%">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="robots" content="noindex, nofollow" />
+        <title>Failed journey sends</title>
+        %%=ContentBlockByKey("JourneyTools_Client")=%%
+    </head>
+    <body>
+        <header>
+            <h1>Failed journey sends</h1>
+            <span class="jt-user">%%=v(@jtUser)=%%</span>
+        </header>
+        %%[ IF @jtTestMode == "1" THEN ]%%
+        <div class="jt-banner">Test mode: this page is not protected by a Marketing Cloud login.</div>
+        %%[ ENDIF ]%%
+        <main>
+            <form class="jt-form" id="form">
+                <label>Running journey <select id="journeySelect" required></select></label>
+                <label>Email activity <select id="activitySelect"><option value="">All email activities</option></select></label>
+                <label>From <input id="fromDate" type="date" required /></label>
+                <label>To <input id="toDate" type="date" required /></label>
+                <button class="jt-go" type="submit">Find failed sends</button>
+                <button class="jt-plain" type="button" id="exportRows" hidden>Download entry rows for resend (CSV)</button>
+                <button class="jt-plain" type="button" id="exportAll" hidden>Download list with reasons (CSV)</button>
+            </form>
+            <div class="jt-status" id="status" role="status"></div>
+            <div class="jt-note" id="note" hidden></div>
+            <div class="jt-tablewrap" id="result" hidden></div>
+        </main>
+
+        %%=Concat("<", "script>")=%%
+            (function () {
+                var HISTORY_DAYS = 30; // Marketing Cloud keeps journey history for 30 days
+                var KEYS_PER_LOOKUP = 50;
+                var DAY = 86400000;
+                var $ = function (id) {
+                    return document.getElementById(id);
+                };
+                var statusEl = $('status');
+                var detail = null;
+                var journeys = [];
+                var view = { columns: [], rows: [], entryColumns: [], entryRows: [] };
+
+                function note(text) {
+                    $('note').textContent = text || '';
+                    $('note').hidden = !text;
+                }
+
+                function dateValue(time) {
+                    // local calendar date, because the date inputs are read as local days
+                    var d = new Date(time);
+                    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+                }
+
+                /* Journey history lists messages as "Type:..;Level:..;ErrorCode:..;Message:<text>;Parameters:[..]" joined by "|". */
+                function reason(messages) {
+                    var parts = String(messages || '').split('|');
+                    var pick = parts.filter(function (part) {
+                        return part.indexOf('Level:Error') >= 0;
+                    })[0] || parts[parts.length - 1];
+                    var match = /Message:(.*?)(;Parameters:|$)/.exec(pick);
+                    return match ? match[1] : pick;
+                }
+
+                function loadJourney() {
+                    detail = null;
+                    var journey = journeys.filter(function (j) {
+                        return j.key === $('journeySelect').value;
+                    })[0];
+                    if (!journey) {
+                        return Promise.resolve();
+                    }
+                    JT.status(statusEl, 'Reading journey ...');
+                    return JT.call('journey', { key: journey.key, version: journey.version, withVersions: true }).then(function (data) {
+                        detail = data;
+                        var select = $('activitySelect');
+                        select.length = 1;
+                        data.emails.forEach(function (email) {
+                            var o = document.createElement('option');
+                            o.value = email.name;
+                            o.textContent = email.name;
+                            select.appendChild(o);
+                        });
+                        JT.status(statusEl, data.emails.length + ' email activities in "' + data.name + '".');
+                    });
+                }
+
+                async function run() {
+                    $('result').hidden = true;
+                    $('exportRows').hidden = true;
+                    $('exportAll').hidden = true;
+                    note('');
+                    if (!detail || detail.key !== $('journeySelect').value) {
+                        await loadJourney();
+                    }
+                    if (!detail) {
+                        throw new Error('The journey list is not loaded yet.');
+                    }
+                    // local calendar days; a day is not always 24 hours long (daylight saving time)
+                    var days = [];
+                    var day = new Date($('fromDate').value + 'T00:00:00');
+                    var last = new Date($('toDate').value + 'T00:00:00');
+                    if (!(day <= last)) {
+                        throw new Error('The "From" date must not be after the "To" date.');
+                    }
+                    while (day <= last) {
+                        var next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+                        days.push({ start: day, end: next });
+                        day = next;
+                    }
+                    var activity = $('activitySelect').value;
+
+                    // 1. failed email sends from journey history, one day per request
+                    var failed = [];
+                    for (var d = 0; d < days.length; d++) {
+                        JT.status(statusEl, 'Reading journey history for ' + dateValue(days[d].start.getTime()) + ' ... ' + failed.length + ' failed sends so far');
+                        var slice = await JT.historyRange({
+                            definitionIds: detail.versionIds,
+                            activityTypes: ['emailv2'],
+                            statuses: ['Failed'],
+                            columns: 'TransactionTime,ContactKey,Status,ActivityName,Result.Messages',
+                        }, days[d].start.getTime(), days[d].end.getTime());
+                        slice.forEach(function (h) {
+                            if (!activity || h.ActivityName === activity) {
+                                failed.push(h);
+                            }
+                        });
+                    }
+
+                    // 2. the rows of these contacts in the entry data extension
+                    var de = detail.entry && detail.entry.de;
+                    var byKey = {};
+                    var severalRows = 0;
+                    var entryRows = [];
+                    var keys = [];
+                    failed.forEach(function (h) {
+                        if (h.ContactKey && keys.indexOf(h.ContactKey) < 0) {
+                            keys.push(h.ContactKey);
+                        }
+                    });
+                    var entryColumns = [];
+                    if (de && de.keyField && keys.length > 0) {
+                        var fieldNames = de.fields.map(function (f) {
+                            return f.name;
+                        });
+                        var groups = JT.chunks(keys, KEYS_PER_LOOKUP);
+                        for (var g = 0; g < groups.length; g++) {
+                            JT.status(statusEl, 'Reading entry rows ... ' + entryRows.length + ' rows for ' + keys.length + ' contacts');
+                            var requestId = '';
+                            do {
+                                var batch = await JT.call('rows', {
+                                    deKey: de.key,
+                                    sig: de.sig,
+                                    cols: fieldNames,
+                                    field: de.keyField,
+                                    values: groups[g],
+                                    requestId: requestId,
+                                });
+                                batch.rows.forEach(function (raw) {
+                                    entryRows.push(raw);
+                                    if (byKey[raw[de.keyField]]) {
+                                        severalRows++;
+                                    }
+                                    byKey[raw[de.keyField]] = raw;
+                                });
+                                requestId = batch.more ? batch.requestId : '';
+                            } while (requestId);
+                        }
+                        entryColumns = fieldNames.map(function (name) {
+                            return { key: name, label: name };
+                        });
+                    }
+
+                    // 3. one line per failed send, with the entry row next to it
+                    view.columns = [
+                        { key: 'ContactKey', label: 'Subscriber key' },
+                        { key: 'ActivityName', label: 'Email activity' },
+                        { key: 'TransactionTime', label: 'Failed at' },
+                        { key: 'Reason', label: 'Reason' },
+                    ].concat(
+                        entryColumns.map(function (c) {
+                            return { key: 'entry:' + c.key, label: c.label };
+                        })
+                    );
+                    view.rows = failed.map(function (h) {
+                        var row = { ContactKey: h.ContactKey, ActivityName: h.ActivityName, TransactionTime: h.TransactionTime, Reason: reason(h['Result.Messages']) };
+                        var raw = byKey[h.ContactKey] || {};
+                        entryColumns.forEach(function (c) {
+                            row['entry:' + c.key] = raw[c.key];
+                        });
+                        return row;
+                    });
+                    view.entryColumns = entryColumns;
+                    view.entryRows = entryRows;
+                    JT.table($('result'), view.columns, view.rows);
+                    $('result').hidden = false;
+                    $('exportAll').hidden = view.rows.length === 0;
+                    $('exportRows').hidden = view.entryRows.length === 0;
+                    var missing = keys.length - Object.keys(byKey).length;
+                    var notes = [];
+                    if (!de || !de.keyField) {
+                        notes.push('This journey has no entry data extension that can be read, so only the history is shown.');
+                    } else if (missing > 0) {
+                        notes.push(missing + ' contacts are no longer in the entry data extension "' + de.name + '".');
+                    }
+                    if (severalRows > 0) {
+                        notes.push(severalRows + ' further entry rows belong to contacts that have more than one row in the entry data extension. Journey history does not say which row a failed send belongs to, so the resend file holds all rows of these contacts: check them before you import it.');
+                    }
+                    notes.push('Journey history marks a send as failed for hard errors (for example an invalid address or a suppression list). Contacts skipped as held, unsubscribed or by an exclusion script are not marked as failed there.');
+                    note(notes.join(' '));
+                    JT.status(statusEl, failed.length + ' failed sends for ' + keys.length + ' contacts.');
+                }
+
+                $('journeySelect').addEventListener('change', JT.guard(statusEl, loadJourney));
+                $('form').addEventListener('submit', JT.guard(statusEl, run));
+                $('exportRows').addEventListener('click', function () {
+                    JT.download('journey-resend-rows.csv', view.entryColumns, view.entryRows);
+                });
+                $('exportAll').addEventListener('click', function () {
+                    JT.download('journey-failed-sends.csv', view.columns, view.rows);
+                });
+
+                var now = Date.now();
+                $('toDate').value = dateValue(now);
+                $('fromDate').value = dateValue(now - 6 * DAY);
+                $('fromDate').min = dateValue(now - HISTORY_DAYS * DAY);
+                $('toDate').min = $('fromDate').min;
+                $('toDate').max = $('toDate').value;
+                $('fromDate').max = $('toDate').value;
+
+                JT.busy(true);
+                JT.fillJourneys($('journeySelect'), statusEl)
+                    .then(function (list) {
+                        journeys = list;
+                        return loadJourney();
+                    })
+                    .catch(function (e) {
+                        JT.status(statusEl, e.message, true);
+                    })
+                    .then(function () {
+                        JT.busy(false);
+                    });
+            })();
+        %%=Concat("<", "/script>")=%%
+    </body>
+</html>
+%%[ ENDIF ]%%
+{% endraw %}

@@ -27,6 +27,12 @@
       url: /engagement/querying-data/
     - title: Where AMPscript, SSJS & JavaScript can be saved
       url: /engagement/code-persistence/
+    - title: CloudPage code in a content block
+      url: /engagement/cloudpage-code-in-content-block/
+    - title: Who entered a journey
+      url: /engagement/journey-contacts/
+    - title: Failed journey sends
+      url: /engagement/journey-failed-sends/
     - title: Einstein Recommendations
       url: /engagement/einstein/recommendation/
       children:

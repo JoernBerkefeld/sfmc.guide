@@ -1,0 +1,148 @@
+---
+layout: page
+title: "CloudPages That Are Easy to Deploy: Keep the Code in a Content Block"
+description: "Keep the code of a CloudPage in a Content Builder code snippet block and load it with ContentBlockByKey, so it can be versioned in Git and deployed without publishing the page again."
+parent: Engagement
+parent_url: /engagement/
+permalink: /engagement/cloudpage-code-in-content-block/
+platforms:
+  - engagement
+---
+
+The code of a CloudPage normally lives inside the page. Every change means opening the CloudPages editor, pasting the new code and publishing again. Nobody reviews it, there is no history, and moving it to the next business unit is copy and paste.
+
+There is a simple way around this: put the code into a Content Builder block and let the CloudPage load that block. The page itself then holds one line and never changes again.
+
+{% include callout.html type="note" title="What was tested" content="Statements marked as tested come from live tests on two business units on 1 and 2 December 2026, with three CloudPages built this way. Everything else is marked." %}
+
+## The short answer
+
+- **The CloudPage holds one line:** `%%=ContentBlockByKey("MyPage_Code")=%%`.
+- **The code lives in a code snippet block** in Content Builder with that external key.
+- **A change to the block is live at once.** The CloudPage does not have to be published again (tested).
+- **The block is a normal file for your deployment tool.** It can sit in Git, be reviewed, and be deployed to DEV, QA and production with the same command.
+- **The CloudPage is created by hand, once.** After that you only touch it to change its name or URL.
+
+## Why not keep the code in the page
+
+| | Code in the CloudPage | Code in a content block |
+|---|---|---|
+| Change the code | CloudPages editor, then publish | Save or deploy the block |
+| Git history and review | Only if you copy it out by hand | The block is a file in your repository |
+| Deploy with [mcdev](/tools/mcdev/) | Updates an existing page only | Creates and updates the block |
+| Same code on several business units | Copy and paste per page | One deployment per business unit |
+| Share code between pages | No | Yes, a page can load several blocks |
+
+mcdev cannot create a CloudPage. According to its documentation, landing pages, microsites and code resources have to be created in the Marketing Cloud UI first; mcdev can then update them. A content block has no such limit.
+
+## Set it up
+
+1. **Create the block.** In Content Builder, create a **Code Snippet** block. Give it a name and an external key you will recognise, for example `MyPage_Code`. Paste your page code: HTML, AMPscript, SSJS, whatever the page needs.
+
+2. **Create the CloudPage.** In CloudPages, add a landing page with the blank layout. Switch to **Code View**, delete everything in the editor and enter this one line:
+
+   ```
+   %%=ContentBlockByKey("MyPage_Code")=%%
+   ```
+
+3. **Publish the page.** The preview in the publish dialog already runs the block, so you see your page there (tested).
+
+4. **From now on, change the block.** Edit it in Content Builder or deploy it from your repository. Reload the CloudPage in the browser to see the change.
+
+### A readable URL
+
+If your business unit has its own domain for CloudPages, pick it in the **URL** field when you create the page. The **Site Key** field next to it then becomes the path, for example `MyPage_DEV` for `https://cloud.example.com/MyPage_DEV`. With the standard endpoint the path is a random string.
+
+The URL of a published page can only be changed after you unpublish it (tested: the editor says so).
+
+## Deploy the block with mcdev
+
+A code snippet block is an asset of subtype `other`. In an mcdev project it consists of two files:
+
+```
+deploy/<credential>/<businessUnit>/asset/other/MyPage_Code.asset-other-meta.html
+deploy/<credential>/<businessUnit>/asset/other/MyPage_Code.asset-other-meta.json
+```
+
+The `.html` file is your code. The `.json` file describes the block:
+
+```json
+{
+    "customerKey": "MyPage_Code",
+    "assetType": { "name": "codesnippetblock", "displayName": "Code Snippet Block" },
+    "name": "MyPage_Code",
+    "r__folder_Path": "Content Builder/MyPage"
+}
+```
+
+Deploy it with:
+
+```bash
+mcdev d <credential>/<businessUnit> -m asset:MyPage_Code
+```
+
+mcdev creates the block and its folder on the first run and updates the block on every later run (tested). The CloudPage picks up the new code with the next request.
+
+## Things to know
+
+### A browser `<script>` tag is removed from the block
+
+Content Builder removes a client-side `<script>` element from a block that is saved through the API, without an error (tested; see [Where AMPscript, SSJS and JavaScript can be saved](/engagement/code-persistence/)). Server-side code is not affected: `<script runat="server">` stays.
+
+If your page needs JavaScript in the browser, let AMPscript write the tags when the page is rendered:
+
+```html
+%%=Concat("<", "script>")=%%
+    console.log('this runs in the browser');
+%%=Concat("<", "/script>")=%%
+```
+
+The block then contains no `<script>` element that could be removed, and the browser still receives one (tested).
+
+### AMPscript and SSJS run as if they were in the page
+
+All of this worked from inside a block (tested):
+
+- AMPscript and `<script runat="server">` blocks.
+- Reading form fields, query parameters and cookies, and setting cookies.
+- `Platform.Response.Redirect`.
+- Calls to the REST API and WSProxy.
+
+### One page can load several blocks
+
+A block can load other blocks with `ContentBlockByKey`. That lets several pages share code (tested):
+
+- A function declared in an SSJS block is available in every SSJS block that comes later on the same page.
+- A value set with `Platform.Variable.SetValue` in SSJS can be read by AMPscript further down.
+
+So a shared library block, loaded first, works.
+
+### There is no publish step any more
+
+That is the point of this setup, and also its risk:
+
+- Everyone who can edit the block in Content Builder changes the live page at once. The publish step in CloudPages no longer protects it.
+- Everyone who can open the block can read its code. A client secret or password in the code is visible to all Content Builder users of that business unit.
+
+### Values that differ per business unit
+
+A MID, a subdomain or a client secret should not be written into the file you commit. A pattern that works:
+
+1. Write placeholders such as `__MY_MID__` into the source file.
+2. Let a small build script copy the file into the `deploy/` folder and replace the placeholders. It reads secrets from a file that Git ignores.
+3. Deploy the result. mcdev's `deploy/` folder is usually ignored by Git as well, so the filled-in file never reaches the repository.
+
+### Not tested
+
+- What a visitor sees when the block is missing or its key is misspelled.
+- Blocks shared from another business unit.
+- Microsites and interactive email pages. Only landing pages were tested.
+
+## Where this is used
+
+- [Who entered a journey, and which journeys a contact is in](/engagement/journey-contacts/) and [Finding failed journey sends](/engagement/journey-failed-sends/): two CloudPage tools with a shared library block and a Marketing Cloud login.
+- [MobilePush](/engagement/mobilepush/): a check page for app developers.
+
+## Credit
+
+Keeping CloudPage code in a code snippet and loading it by key is the setup the [mcdev documentation on Git-based deployments](https://github.com/Accenture/sfmc-devtools/wiki/06.d-~-Git-based-deployments-and-CICD) recommends for CloudPages. This page adds what we found when we used it.

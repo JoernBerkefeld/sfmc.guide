@@ -1,0 +1,446 @@
+{% raw %}<style>
+    :root {
+        --jt-ink: #16325c;
+        --jt-muted: #54698d;
+        --jt-line: #d8dde6;
+        --jt-bg: #f4f6f9;
+        --jt-accent: #0070d2;
+        --jt-warn: #c23934;
+    }
+    * {
+        box-sizing: border-box;
+    }
+    body {
+        margin: 0;
+        font: 14px/1.45 -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        color: var(--jt-ink);
+        background: var(--jt-bg);
+    }
+    header {
+        display: flex;
+        align-items: baseline;
+        gap: 16px;
+        padding: 14px 20px;
+        background: #fff;
+        border-bottom: 1px solid var(--jt-line);
+    }
+    header h1 {
+        margin: 0;
+        font-size: 18px;
+    }
+    header .jt-user {
+        margin-left: auto;
+        color: var(--jt-muted);
+    }
+    .jt-banner {
+        padding: 8px 20px;
+        background: var(--jt-warn);
+        color: #fff;
+        font-weight: 600;
+    }
+    main {
+        padding: 20px;
+    }
+    .jt-tabs {
+        display: flex;
+        gap: 4px;
+        margin-bottom: 16px;
+    }
+    .jt-tabs button {
+        border: 1px solid var(--jt-line);
+        background: #fff;
+        color: var(--jt-ink);
+        padding: 8px 16px;
+        border-radius: 4px;
+        cursor: pointer;
+        font: inherit;
+    }
+    .jt-tabs button[aria-selected='true'] {
+        background: var(--jt-accent);
+        border-color: var(--jt-accent);
+        color: #fff;
+    }
+    .jt-form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: flex-end;
+        padding: 16px;
+        background: #fff;
+        border: 1px solid var(--jt-line);
+        border-radius: 4px;
+    }
+    .jt-form label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 12px;
+        color: var(--jt-muted);
+    }
+    .jt-form input,
+    .jt-form select {
+        font: inherit;
+        padding: 7px 8px;
+        border: 1px solid var(--jt-line);
+        border-radius: 4px;
+        min-width: 220px;
+        background: #fff;
+        color: var(--jt-ink);
+    }
+    button.jt-go,
+    button.jt-plain {
+        font: inherit;
+        padding: 8px 16px;
+        border-radius: 4px;
+        cursor: pointer;
+        border: 1px solid var(--jt-accent);
+        background: var(--jt-accent);
+        color: #fff;
+    }
+    button.jt-plain {
+        background: #fff;
+        color: var(--jt-accent);
+    }
+    button:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+    .jt-status {
+        margin: 12px 0;
+        color: var(--jt-muted);
+        min-height: 20px;
+    }
+    .jt-status.jt-error {
+        color: var(--jt-warn);
+    }
+    .jt-note {
+        margin: 12px 0;
+        padding: 10px 12px;
+        background: #fff;
+        border-left: 3px solid var(--jt-accent);
+        color: var(--jt-muted);
+    }
+    .jt-tablewrap {
+        overflow-x: auto;
+        background: #fff;
+        border: 1px solid var(--jt-line);
+        border-radius: 4px;
+    }
+    table {
+        border-collapse: collapse;
+        width: 100%;
+    }
+    th,
+    td {
+        text-align: left;
+        padding: 7px 10px;
+        border-bottom: 1px solid var(--jt-line);
+        white-space: nowrap;
+        max-width: 420px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    th {
+        position: sticky;
+        top: 0;
+        background: #fafaf9;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: var(--jt-muted);
+    }
+    .jt-pager {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin: 12px 0;
+    }
+    [hidden] {
+        display: none !important;
+    }
+</style>
+%%=Concat("<", "script>")=%%
+    /* Journey Tools - shared browser helpers. */
+    var JT = (function () {
+        var root = document.documentElement;
+        var csrf = root.getAttribute('data-jt-csrf');
+        var endpoint = location.pathname;
+
+        /* Calls one server action on this same page; resolves with its data. */
+        function call(action, payload) {
+            var body =
+                'action=' +
+                encodeURIComponent(action) +
+                '&csrf=' +
+                encodeURIComponent(csrf) +
+                '&payload=' +
+                encodeURIComponent(JSON.stringify(payload || {}));
+            return fetch(endpoint, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: body,
+            })
+                .then(function (res) {
+                    return res.text();
+                })
+                .then(function (text) {
+                    var from = text.indexOf('@@JT_BEGIN@@');
+                    var to = text.lastIndexOf('@@JT_END@@');
+                    if (from < 0 || to < 0) {
+                        var silent = new Error('The page did not answer (' + action + '). It may have timed out.');
+                        silent.noAnswer = true;
+                        throw silent;
+                    }
+                    var out = JSON.parse(text.substring(from + 12, to));
+                    if (out.relogin) {
+                        // the session ended: loading the page again starts a new login
+                        location.reload();
+                        var ended = new Error(out.error || 'Session expired');
+                        ended.fatal = true;
+                        throw ended;
+                    }
+                    if (!out.ok) {
+                        throw new Error(out.error || 'Request failed');
+                    }
+                    return out.data;
+                });
+        }
+
+        /* Runs worker(item) for every item, a few at a time. */
+        function pool(items, limit, worker) {
+            var index = 0;
+            function next() {
+                if (index >= items.length) {
+                    return Promise.resolve();
+                }
+                var item = items[index++];
+                return Promise.resolve(worker(item)).then(next);
+            }
+            var runners = [];
+            for (var i = 0; i < limit && i < items.length; i++) {
+                runners.push(next());
+            }
+            return Promise.all(runners);
+        }
+
+        function allJourneys(onProgress) {
+            var byKey = {};
+            var seen = 0;
+            function page(n) {
+                return call('journeys', { page: n }).then(function (data) {
+                    seen += data.items.length;
+                    // the list holds every running version; keep the newest running one per journey
+                    data.items.forEach(function (item) {
+                        if (!byKey[item.key] || byKey[item.key].version < item.version) {
+                            byKey[item.key] = item;
+                        }
+                    });
+                    if (onProgress) {
+                        onProgress(seen, data.count);
+                    }
+                    if (data.items.length > 0 && seen < data.count) {
+                        return page(n + 1);
+                    }
+                    var list = Object.keys(byKey).map(function (key) {
+                        return byKey[key];
+                    });
+                    list.sort(function (a, b) {
+                        return a.name.localeCompare(b.name);
+                    });
+                    return list;
+                });
+            }
+            return page(1);
+        }
+
+        /* History slice as objects keyed by column name. */
+        function history(payload) {
+            return call('history', payload).then(function (data) {
+                return data.rows.map(function (cells) {
+                    var row = {};
+                    data.columns.forEach(function (name, i) {
+                        row[name] = cells[i] || '';
+                    });
+                    return row;
+                });
+            });
+        }
+
+        /* History between two times (ms). A request that gets no answer (too many rows for one
+           request) is read again in two halves, down to one hour. */
+        function historyRange(payload, from, to, attempt) {
+            attempt = attempt || 0;
+            var p = {};
+            Object.keys(payload).forEach(function (name) {
+                p[name] = payload[name];
+            });
+            p.start = new Date(from).toISOString();
+            p.end = new Date(to).toISOString();
+            return history(p).catch(function (e) {
+                // 429 = Marketing Cloud asks for fewer requests: wait and try again, a little longer each time
+                if (/status 429/.test(e.message) && attempt < 5) {
+                    return new Promise(function (resolve) {
+                        setTimeout(resolve, 3000 * (attempt + 1));
+                    }).then(function () {
+                        return historyRange(payload, from, to, attempt + 1);
+                    });
+                }
+                if (e.fatal || !e.noAnswer || to - from <= 3600000) {
+                    throw e;
+                }
+                var mid = from + Math.floor((to - from) / 2);
+                return historyRange(payload, mid, to).then(function (newer) {
+                    return historyRange(payload, from, mid).then(function (older) {
+                        return newer.concat(older);
+                    });
+                });
+            });
+        }
+
+        /* History of the last `days` days, one day per request, newest days first.
+           onSlice(rows, daysDone, daysTotal) runs after every day; shouldStop() ends the run early. */
+        function historyDays(payload, days, onSlice, shouldStop) {
+            var end = Date.now();
+            var slices = [];
+            for (var d = 0; d < days; d++) {
+                slices.push({ from: end - (d + 1) * 86400000, to: end - d * 86400000 });
+            }
+            var done = 0;
+            return pool(slices, 2, function (slice) {
+                if (shouldStop && shouldStop()) {
+                    return Promise.resolve();
+                }
+                return historyRange(payload, slice.from, slice.to).then(function (rows) {
+                    done++;
+                    onSlice(rows, done, slices.length);
+                });
+            });
+        }
+
+        function isoDaysAgo(days) {
+            return new Date(Date.now() - days * 86400000).toISOString();
+        }
+
+        /* Disables the form controls while a search runs, so two runs cannot mix their results. */
+        function busy(isBusy) {
+            document.querySelectorAll('.jt-form button[type=submit], .jt-form select, .jt-tabs button').forEach(function (el) {
+                el.disabled = isBusy;
+            });
+        }
+
+        /* Wraps an async form handler: one run at a time, errors go to the status line. */
+        function guard(statusEl, fn) {
+            return function (event) {
+                event.preventDefault();
+                busy(true);
+                fn()
+                    .catch(function (e) {
+                        status(statusEl, e.message, true);
+                    })
+                    .then(function () {
+                        busy(false);
+                    });
+            };
+        }
+
+        function chunks(list, size) {
+            var out = [];
+            for (var i = 0; i < list.length; i += size) {
+                out.push(list.slice(i, i + size));
+            }
+            return out;
+        }
+
+        function status(el, text, isError) {
+            el.textContent = text || '';
+            el.classList.toggle('jt-error', !!isError);
+        }
+
+        /* Renders rows (objects) as a table; columns = [{ key, label }]. */
+        function table(wrap, columns, rows) {
+            var t = document.createElement('table');
+            var head = t.createTHead().insertRow();
+            columns.forEach(function (c) {
+                var th = document.createElement('th');
+                th.textContent = c.label;
+                head.appendChild(th);
+            });
+            var body = t.createTBody();
+            rows.forEach(function (r) {
+                var tr = body.insertRow();
+                columns.forEach(function (c) {
+                    var td = tr.insertCell();
+                    var value = r[c.key] == null ? '' : String(r[c.key]);
+                    td.textContent = value;
+                    td.title = value;
+                });
+            });
+            wrap.replaceChildren(t);
+        }
+
+        function download(filename, columns, rows) {
+            function cell(value) {
+                var s = value == null ? '' : String(value);
+                return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+            }
+            var lines = [
+                columns
+                    .map(function (c) {
+                        return cell(c.label);
+                    })
+                    .join(','),
+            ];
+            rows.forEach(function (r) {
+                lines.push(
+                    columns
+                        .map(function (c) {
+                            return cell(r[c.key]);
+                        })
+                        .join(',')
+                );
+            });
+            var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+            var a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(a.href);
+        }
+
+        function fillJourneys(select, statusEl) {
+            status(statusEl, 'Loading journeys ...');
+            return allJourneys(function (done, total) {
+                status(statusEl, 'Loading journeys ... ' + done + ' of ' + total);
+            }).then(function (list) {
+                select.replaceChildren();
+                list.forEach(function (j) {
+                    var o = document.createElement('option');
+                    o.value = j.key;
+                    o.textContent = j.name + ' (v' + j.version + ')';
+                    select.appendChild(o);
+                });
+                status(statusEl, list.length + ' running journeys.');
+                return list;
+            });
+        }
+
+        return {
+            call: call,
+            pool: pool,
+            allJourneys: allJourneys,
+            fillJourneys: fillJourneys,
+            history: history,
+            historyRange: historyRange,
+            historyDays: historyDays,
+            isoDaysAgo: isoDaysAgo,
+            busy: busy,
+            guard: guard,
+            chunks: chunks,
+            status: status,
+            table: table,
+            download: download,
+        };
+    })();
+%%=Concat("<", "/script>")=%%
+{% endraw %}
