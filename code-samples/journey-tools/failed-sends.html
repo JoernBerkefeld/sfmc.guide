@@ -40,6 +40,7 @@
                 <label>From <input id="fromDate" type="date" required /></label>
                 <label>To <input id="toDate" type="date" required /></label>
                 <button class="jt-go" type="submit">Find failed sends</button>
+                <button class="jt-plain jt-stop" type="button" hidden>Cancel</button>
                 <button
                     class="jt-plain"
                     type="button"
@@ -341,6 +342,8 @@
                 /**
                  * Finds the failed and the skipped email sends of the journey in the chosen days.
                  * It then reads the entry rows of these contacts and shows all in one table.
+                 * A click on "Cancel" ends the search without a result: a part of the list would look
+                 * complete in the resend file.
                  * @returns {Promise<void>} Resolves when the result is on screen.
                  */
                 async function run() {
@@ -408,7 +411,7 @@
                     try {
                         await loadNotSent(activity, first.getTime(), Math.min(rangeEnd.getTime(), Date.now()), skipped);
                     } catch (error) {
-                        if (error.fatal) {
+                        if (error.fatal || error.stopped) {
                             throw error;
                         }
                         problems.push(
@@ -422,7 +425,7 @@
                     try {
                         await loadReasons(skipped);
                     } catch (error) {
-                        if (error.fatal) {
+                        if (error.fatal || error.stopped) {
                             throw error;
                         }
                         problems.push(
@@ -601,7 +604,7 @@
                         await loadJourney();
                     })
                 );
-                $('form').addEventListener('submit', JT.guard(statusElement, run));
+                $('form').addEventListener('submit', JT.guard(statusElement, run, true));
                 $('exportRows').addEventListener('click', function () {
                     JT.download('journey-resend-rows.csv', view.entryColumns, view.entryRows);
                 });

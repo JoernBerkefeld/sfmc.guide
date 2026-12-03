@@ -49,7 +49,7 @@
                     >
                         Reload journey list
                     </button>
-                    <button class="jt-plain" type="button" id="stopJourney" hidden>Stop loading</button>
+                    <button class="jt-plain jt-stop" type="button" hidden>Stop loading</button>
                     <button class="jt-plain" type="button" id="exportJourney" hidden>Download CSV</button>
                 </form>
             </section>
@@ -66,6 +66,7 @@
                         </select>
                     </label>
                     <button class="jt-go" type="submit">Find journeys</button>
+                    <button class="jt-plain jt-stop" type="button" hidden>Cancel</button>
                     <button class="jt-plain" type="button" id="exportContact" hidden>Download CSV</button>
                 </form>
             </section>
@@ -113,10 +114,6 @@
                  * history read that may still run.
                  */
                 let view = { rows: [], columns: [], page: 0, filter: '', history: undefined };
-                /**
-                 * True after a click on "Stop loading".
-                 */
-                let isStopRequested = false;
 
                 /**
                  * Shows a text in the note box. Without a text the box is hidden.
@@ -353,7 +350,6 @@
                  */
                 async function runJourney() {
                     reset();
-                    isStopRequested = false;
                     const journey = journeyByKey($('journeySelect').value);
                     if (!journey) {
                         throw new Error('The journey list is not loaded yet.');
@@ -444,10 +440,11 @@
                                         }
                                         applyAll();
                                     },
-                                    () => isStopRequested || shown !== view
+                                    () => JT.isStopped() || shown !== view
                                 );
                             } catch (error) {
-                                historyError = error;
+                                // a stop is not an error: the history read so far stays
+                                historyError = error.stopped ? undefined : error;
                             }
                         }
                         return historyError;
@@ -455,87 +452,91 @@
                     const historyRun = readHistory();
                     view.history = historyRun;
 
-                    $('stopJourney').hidden = false;
                     const cols = personColumns(de);
                     let requestId = '';
                     let isFirst = true;
                     let firstReadOnly = 0; // number of rows when the next batch could not be read
-                    try {
-                        do {
-                            let batch;
-                            try {
-                                batch = await JT.call('rows', {
-                                    deKey: de.key,
-                                    sig: de.sig,
-                                    cols: cols,
-                                    requestId: requestId
-                                });
-                            } catch (error) {
-                                if (!requestId || error.fatal) {
-                                    throw error;
-                                }
-                                // Marketing Cloud refused to continue the read: go on with what is there
-                                firstReadOnly = rows.length;
+                    do {
+                        let batch;
+                        try {
+                            batch = await JT.call('rows', {
+                                deKey: de.key,
+                                sig: de.sig,
+                                cols: cols,
+                                requestId: requestId
+                            });
+                        } catch (error) {
+                            if (error.stopped) {
                                 break;
                             }
-                            for (const raw of batch.rows) {
-                                rows.push(toPerson(de, raw));
+                            if (!requestId || error.fatal) {
+                                throw error;
                             }
-                            requestId = batch.more ? batch.requestId : '';
-                            JT.status(statusElement, rows.length + ' rows loaded' + (requestId ? ' ...' : '.'));
-                            if (isFirst) {
-                                render();
-                                isFirst = false;
-                            }
-                        } while (requestId && !isStopRequested);
-                        if (rows.length > 0) {
-                            $('exportJourney').hidden = false;
+                            // Marketing Cloud refused to continue the read: go on with what is there
+                            firstReadOnly = rows.length;
+                            break;
                         }
-                        const historyError = await historyRun;
-                        if (historyError) {
-                            throw historyError;
+                        for (const raw of batch.rows) {
+                            rows.push(toPerson(de, raw));
                         }
-                        isHistoryComplete = !isStopRequested;
-                        if (firstReadOnly && !isStopRequested && de.keyField) {
-                            // the rest of the data extension is out of reach: read the rows of every contact in the history
-                            const have = new Set(rows.map((row) => String(row.key)));
-                            const missing = JT.chunks(
-                                Object.keys(groups).filter((key) => key && !have.has(key)),
-                                PAGE_SIZE
+                        requestId = batch.more ? batch.requestId : '';
+                        JT.status(statusElement, rows.length + ' rows loaded' + (requestId ? ' ...' : '.'));
+                        if (isFirst) {
+                            render();
+                            isFirst = false;
+                        }
+                    } while (requestId && !JT.isStopped());
+                    if (rows.length > 0) {
+                        $('exportJourney').hidden = false;
+                    }
+                    const historyError = await historyRun;
+                    if (historyError) {
+                        throw historyError;
+                    }
+                    isHistoryComplete = !JT.isStopped();
+                    if (firstReadOnly && !JT.isStopped() && de.keyField) {
+                        // the rest of the data extension is out of reach: read the rows of every contact in the history
+                        const have = new Set(rows.map((row) => String(row.key)));
+                        const missing = JT.chunks(
+                            Object.keys(groups).filter((key) => key && !have.has(key)),
+                            PAGE_SIZE
+                        );
+                        for (const contactKeys of missing) {
+                            JT.status(
+                                statusElement,
+                                rows.length + ' rows loaded, reading rows of contacts from the journey history ...'
                             );
-                            for (const contactKeys of missing) {
-                                if (isStopRequested) {
-                                    break;
-                                }
-                                JT.status(
-                                    statusElement,
-                                    rows.length + ' rows loaded, reading rows of contacts from the journey history ...'
-                                );
-                                const extra = await JT.call('rows', {
+                            let extra;
+                            try {
+                                extra = await JT.call('rows', {
                                     deKey: de.key,
                                     sig: de.sig,
                                     cols: cols,
                                     field: de.keyField,
                                     values: contactKeys
                                 });
-                                for (const raw of extra.rows) {
-                                    rows.push(toPerson(de, raw));
+                            } catch (error) {
+                                if (error.stopped) {
+                                    break;
                                 }
+                                throw error;
                             }
-                            baseNote +=
-                                ' Only the first ' +
-                                firstReadOnly +
-                                ' rows of the data extension could be read in one go. Added are the rows of all contacts with journey history in the last ' +
-                                HISTORY_DAYS +
-                                ' days; older entries beyond the first rows are missing.';
-                            note(baseNote);
-                            JT.status(statusElement, rows.length + ' rows loaded.');
+                            for (const raw of extra.rows) {
+                                rows.push(toPerson(de, raw));
+                            }
                         }
-                    } finally {
-                        $('stopJourney').hidden = true;
+                        baseNote +=
+                            ' Only the first ' +
+                            firstReadOnly +
+                            ' rows of the data extension could be read in one go. Added are the rows of all contacts with journey history in the last ' +
+                            HISTORY_DAYS +
+                            ' days; older entries beyond the first rows are missing.';
+                        note(baseNote);
+                        JT.status(statusElement, rows.length + ' rows loaded.');
                     }
                     applyAll();
-                    if (isStopRequested) {
+                    if (JT.isStopped()) {
+                        JT.status(statusElement, rows.length + ' rows loaded.');
                         note(baseNote + ' Stopped: rows and journey history are incomplete.');
                     }
                     render();
@@ -560,7 +561,11 @@
                     const rows = [];
                     const skipped = [];
                     let done = 0;
+                    JT.status(statusElement, 'Searching ' + journeys.length + ' journeys ...');
                     await JT.pool(journeys, 3, async (journey) => {
+                        if (JT.isStopped()) {
+                            return;
+                        }
                         try {
                             const detail = (details[journey.key] ||= await JT.call('journey', {
                                 key: journey.key,
@@ -586,6 +591,9 @@
                                 skipped.push(journey.name);
                             }
                         } catch (error) {
+                            if (error.stopped) {
+                                return;
+                            }
                             if (error.fatal) {
                                 throw error;
                             }
@@ -603,45 +611,53 @@
                             keys.push(row.key);
                         }
                     }
-                    if (keys.length > 0) {
+                    if (keys.length > 0 && !JT.isStopped()) {
                         JT.status(statusElement, 'Reading journey history ...');
                         const groups = {};
-                        await JT.historyDays(
-                            {
-                                contactKeys: keys,
-                                columns: 'TransactionTime,ContactKey,Status,DefinitionName,ActivityName,ActivityType'
-                            },
-                            HISTORY_DAYS,
-                            (historyRows, daysDone, daysTotal) => {
-                                summarize(
-                                    historyRows,
-                                    (historyRow) => historyRow.DefinitionName + '\n' + historyRow.ContactKey,
-                                    groups
-                                );
-                                JT.status(
-                                    statusElement,
-                                    'Reading journey history ... ' + daysDone + ' of ' + daysTotal + ' days'
-                                );
+                        try {
+                            await JT.historyDays(
+                                {
+                                    contactKeys: keys,
+                                    columns:
+                                        'TransactionTime,ContactKey,Status,DefinitionName,ActivityName,ActivityType'
+                                },
+                                HISTORY_DAYS,
+                                (historyRows, daysDone, daysTotal) => {
+                                    summarize(
+                                        historyRows,
+                                        (historyRow) => historyRow.DefinitionName + '\n' + historyRow.ContactKey,
+                                        groups
+                                    );
+                                    JT.status(
+                                        statusElement,
+                                        'Reading journey history ... ' + daysDone + ' of ' + daysTotal + ' days'
+                                    );
+                                }
+                            );
+                            const matched = new Set();
+                            for (const row of rows) {
+                                const id = row.journey + '\n' + row.key;
+                                applySummary(row, groups[id], true);
+                                matched.add(id);
                             }
-                        );
-                        const matched = new Set();
-                        for (const row of rows) {
-                            const id = row.journey + '\n' + row.key;
-                            applySummary(row, groups[id], true);
-                            matched.add(id);
-                        }
-                        // journeys that are in the history but were not found through an entry data extension
-                        for (const [id, group] of Object.entries(groups)) {
-                            if (matched.has(id)) {
-                                continue;
+                            // journeys that are in the history but were not found through an entry data extension
+                            for (const [id, group] of Object.entries(groups)) {
+                                if (matched.has(id)) {
+                                    continue;
+                                }
+                                const row = {
+                                    journey: group.any.DefinitionName,
+                                    source: 'Journey history only',
+                                    key: group.any.ContactKey
+                                };
+                                applySummary(row, group, true);
+                                rows.push(row);
                             }
-                            const row = {
-                                journey: group.any.DefinitionName,
-                                source: 'Journey history only',
-                                key: group.any.ContactKey
-                            };
-                            applySummary(row, group, true);
-                            rows.push(row);
+                        } catch (error) {
+                            // after a stop the matches stay, without their history
+                            if (!error.stopped) {
+                                throw error;
+                            }
                         }
                     }
                     view.columns = [
@@ -654,11 +670,22 @@
                         ...historyColumns
                     ];
                     view.rows = rows;
-                    note(
-                        skipped.length > 0
-                            ? 'Not searchable (no entry data extension or no matching field): ' + skipped.join(', ')
-                            : ''
-                    );
+                    const notes = [];
+                    if (JT.isStopped()) {
+                        notes.push(
+                            'Cancelled: ' +
+                                done +
+                                ' of ' +
+                                journeys.length +
+                                ' journeys searched, journey history not read completely. The result is incomplete.'
+                        );
+                    }
+                    if (skipped.length > 0) {
+                        notes.push(
+                            'Not searchable (no entry data extension or no matching field): ' + skipped.join(', ')
+                        );
+                    }
+                    note(notes.join(' '));
                     JT.status(statusElement, rows.length + ' journey entries found for "' + term + '".');
                     $('exportContact').hidden = rows.length === 0;
                     render();
@@ -733,8 +760,8 @@
                 $('tabContact').addEventListener('click', () => {
                     selectTab(false);
                 });
-                $('formJourney').addEventListener('submit', JT.guard(statusElement, runJourney));
-                $('formContact').addEventListener('submit', JT.guard(statusElement, runContact));
+                $('formJourney').addEventListener('submit', JT.guard(statusElement, runJourney, true));
+                $('formContact').addEventListener('submit', JT.guard(statusElement, runContact, true));
                 $('exportJourney').addEventListener('click', JT.guard(statusElement, exportView));
                 $('exportContact').addEventListener('click', JT.guard(statusElement, exportView));
                 $('reloadJourneys').addEventListener(
@@ -744,9 +771,6 @@
                         journeys = await JT.fillJourneys($('journeySelect'), statusElement, true);
                     })
                 );
-                $('stopJourney').addEventListener('click', () => {
-                    isStopRequested = true;
-                });
                 $('rowFilter').addEventListener('input', () => {
                     view.filter = $('rowFilter').value.trim();
                     view.page = 0;

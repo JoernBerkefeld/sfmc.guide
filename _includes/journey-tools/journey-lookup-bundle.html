@@ -1408,6 +1408,11 @@
         background: #fff;
         color: var(--jt-accent);
     }
+    button.jt-plain.jt-stop {
+        background: var(--jt-warn);
+        border-color: var(--jt-warn);
+        color: #fff;
+    }
     button:disabled {
         opacity: 0.5;
         cursor: default;
@@ -1485,28 +1490,79 @@
          * True after "Reload journey list": the server then skips its cache.
          */
         let isFresh = false;
+        /**
+         * Ends the requests of the search that runs now. It is only set while a search runs that
+         * can be stopped (see guard).
+         */
+        let stopper;
+
+        /**
+         * Stops the running search: its open requests end at once and fail with an error that has
+         * "stopped" set. A click on any button with the class "jt-stop" does this.
+         * @returns {void}
+         */
+        function stop() {
+            if (stopper) {
+                stopper.abort();
+            }
+        }
+
+        /**
+         * Says if the running search was stopped.
+         * @returns {boolean} True after stop() until the search has ended.
+         */
+        function isStopped() {
+            return Boolean(stopper && stopper.signal.aborted);
+        }
+
+        /**
+         * Waits some time. A stop ends the wait at once.
+         * @param {number} ms Time to wait in milliseconds.
+         * @param {AbortSignal} [signal] Signal of the running search.
+         * @returns {Promise<void>} Resolves after the time, or when the search was stopped.
+         */
+        function pause(ms, signal) {
+            return new Promise(function (resolve) {
+                const timer = setTimeout(resolve, ms);
+                if (signal) {
+                    signal.addEventListener(
+                        'abort',
+                        function () {
+                            clearTimeout(timer);
+                            resolve();
+                        },
+                        { once: true }
+                    );
+                }
+            });
+        }
 
         /**
          * Calls one server action on this same page and gives back its data.
          * Status 429 means Marketing Cloud asks for fewer requests. The call then waits as long as it
          * says (without a wait time, a little longer with each attempt) and tries again, up to five times.
+         * After a stop it fails at once with an error that has "stopped" set.
          * @param {string} action Name of the server action, for example "journeys" or "rows".
          * @param {object} [payload] Values for the action.
          * @param {number} [attempt] Number of tries so far. Leave it out when you call this.
          * @returns {Promise<object>} The data of the answer.
          */
         async function call(action, payload, attempt = 0) {
+            const signal = stopper && stopper.signal;
             try {
-                return await callOnce(action, payload);
+                return await callOnce(action, payload, signal);
             } catch (error) {
+                if (signal && signal.aborted) {
+                    const stopped = new Error('Stopped.');
+                    stopped.stopped = true;
+                    throw stopped;
+                }
                 const limited = /status 429 \(retry after (\d+) s\)/.exec(error.message);
                 if (!limited || attempt >= 5) {
                     throw error;
                 }
                 const seconds = Number(limited[1]) || 3 * (attempt + 1);
-                await new Promise(function (resolve) {
-                    setTimeout(resolve, seconds * 1000);
-                });
+                await pause(seconds * 1000, signal);
                 return call(action, payload, attempt + 1);
             }
         }
@@ -1516,9 +1572,10 @@
          * It does not try again. It reloads the page when the session has ended.
          * @param {string} action Name of the server action.
          * @param {object} [payload] Values for the action.
+         * @param {AbortSignal} [signal] Signal of the running search. A stop ends the request.
          * @returns {Promise<object>} The data of the answer.
          */
-        async function callOnce(action, payload) {
+        async function callOnce(action, payload, signal) {
             if (isFresh && (action === 'journeys' || action === 'journey')) {
                 payload = Object.assign({ fresh: true }, payload);
             }
@@ -1533,7 +1590,8 @@
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: body
+                body: body,
+                signal: signal
             });
             const text = await response.text();
             const from = text.indexOf('@@JT_BEGIN@@');
@@ -1791,23 +1849,51 @@
         }
 
         /**
+         * Shows or hides the buttons that stop a search (class "jt-stop").
+         * @param {boolean} isShown True to show them.
+         * @returns {void}
+         */
+        function showStop(isShown) {
+            for (const button of document.querySelectorAll('.jt-stop')) {
+                button.hidden = !isShown;
+            }
+        }
+
+        /**
          * Wraps an async form handler. Only one run happens at a time and errors go to the status line.
          * @param {HTMLElement} statusElement Element that shows the status text.
          * @param {function(): Promise<unknown>} handler The handler to run.
+         * @param {boolean} [canStop] True for a search that can be stopped: its stop buttons are shown
+         *     while it runs, and a click on one ends its requests at once.
          * @returns {function(Event): Promise<void>} Event listener for a form or a button.
          */
-        function guard(statusElement, handler) {
+        function guard(statusElement, handler, canStop) {
             return async function (event) {
                 event.preventDefault();
                 busy(true);
+                if (canStop) {
+                    stopper = new AbortController();
+                    showStop(true);
+                }
                 try {
                     await handler();
                 } catch (error) {
-                    status(statusElement, error.message, true);
+                    // a stop that the handler did not turn into a partial result
+                    status(statusElement, error.message, !error.stopped);
+                }
+                if (canStop) {
+                    stopper = undefined;
+                    showStop(false);
                 }
                 busy(false);
             };
         }
+
+        document.addEventListener('click', function (event) {
+            if (event.target.closest('.jt-stop')) {
+                stop();
+            }
+        });
 
         /**
          * Splits a list into smaller lists of a fixed size.
@@ -1964,6 +2050,7 @@
             isoDaysAgo: isoDaysAgo,
             busy: busy,
             guard: guard,
+            isStopped: isStopped,
             chunks: chunks,
             status: status,
             table: table,
@@ -2008,7 +2095,7 @@
                     >
                         Reload journey list
                     </button>
-                    <button class="jt-plain" type="button" id="stopJourney" hidden>Stop loading</button>
+                    <button class="jt-plain jt-stop" type="button" hidden>Stop loading</button>
                     <button class="jt-plain" type="button" id="exportJourney" hidden>Download CSV</button>
                 </form>
             </section>
@@ -2025,6 +2112,7 @@
                         </select>
                     </label>
                     <button class="jt-go" type="submit">Find journeys</button>
+                    <button class="jt-plain jt-stop" type="button" hidden>Cancel</button>
                     <button class="jt-plain" type="button" id="exportContact" hidden>Download CSV</button>
                 </form>
             </section>
@@ -2072,10 +2160,6 @@
                  * history read that may still run.
                  */
                 let view = { rows: [], columns: [], page: 0, filter: '', history: undefined };
-                /**
-                 * True after a click on "Stop loading".
-                 */
-                let isStopRequested = false;
 
                 /**
                  * Shows a text in the note box. Without a text the box is hidden.
@@ -2312,7 +2396,6 @@
                  */
                 async function runJourney() {
                     reset();
-                    isStopRequested = false;
                     const journey = journeyByKey($('journeySelect').value);
                     if (!journey) {
                         throw new Error('The journey list is not loaded yet.');
@@ -2403,10 +2486,11 @@
                                         }
                                         applyAll();
                                     },
-                                    () => isStopRequested || shown !== view
+                                    () => JT.isStopped() || shown !== view
                                 );
                             } catch (error) {
-                                historyError = error;
+                                // a stop is not an error: the history read so far stays
+                                historyError = error.stopped ? undefined : error;
                             }
                         }
                         return historyError;
@@ -2414,87 +2498,91 @@
                     const historyRun = readHistory();
                     view.history = historyRun;
 
-                    $('stopJourney').hidden = false;
                     const cols = personColumns(de);
                     let requestId = '';
                     let isFirst = true;
                     let firstReadOnly = 0; // number of rows when the next batch could not be read
-                    try {
-                        do {
-                            let batch;
-                            try {
-                                batch = await JT.call('rows', {
-                                    deKey: de.key,
-                                    sig: de.sig,
-                                    cols: cols,
-                                    requestId: requestId
-                                });
-                            } catch (error) {
-                                if (!requestId || error.fatal) {
-                                    throw error;
-                                }
-                                // Marketing Cloud refused to continue the read: go on with what is there
-                                firstReadOnly = rows.length;
+                    do {
+                        let batch;
+                        try {
+                            batch = await JT.call('rows', {
+                                deKey: de.key,
+                                sig: de.sig,
+                                cols: cols,
+                                requestId: requestId
+                            });
+                        } catch (error) {
+                            if (error.stopped) {
                                 break;
                             }
-                            for (const raw of batch.rows) {
-                                rows.push(toPerson(de, raw));
+                            if (!requestId || error.fatal) {
+                                throw error;
                             }
-                            requestId = batch.more ? batch.requestId : '';
-                            JT.status(statusElement, rows.length + ' rows loaded' + (requestId ? ' ...' : '.'));
-                            if (isFirst) {
-                                render();
-                                isFirst = false;
-                            }
-                        } while (requestId && !isStopRequested);
-                        if (rows.length > 0) {
-                            $('exportJourney').hidden = false;
+                            // Marketing Cloud refused to continue the read: go on with what is there
+                            firstReadOnly = rows.length;
+                            break;
                         }
-                        const historyError = await historyRun;
-                        if (historyError) {
-                            throw historyError;
+                        for (const raw of batch.rows) {
+                            rows.push(toPerson(de, raw));
                         }
-                        isHistoryComplete = !isStopRequested;
-                        if (firstReadOnly && !isStopRequested && de.keyField) {
-                            // the rest of the data extension is out of reach: read the rows of every contact in the history
-                            const have = new Set(rows.map((row) => String(row.key)));
-                            const missing = JT.chunks(
-                                Object.keys(groups).filter((key) => key && !have.has(key)),
-                                PAGE_SIZE
+                        requestId = batch.more ? batch.requestId : '';
+                        JT.status(statusElement, rows.length + ' rows loaded' + (requestId ? ' ...' : '.'));
+                        if (isFirst) {
+                            render();
+                            isFirst = false;
+                        }
+                    } while (requestId && !JT.isStopped());
+                    if (rows.length > 0) {
+                        $('exportJourney').hidden = false;
+                    }
+                    const historyError = await historyRun;
+                    if (historyError) {
+                        throw historyError;
+                    }
+                    isHistoryComplete = !JT.isStopped();
+                    if (firstReadOnly && !JT.isStopped() && de.keyField) {
+                        // the rest of the data extension is out of reach: read the rows of every contact in the history
+                        const have = new Set(rows.map((row) => String(row.key)));
+                        const missing = JT.chunks(
+                            Object.keys(groups).filter((key) => key && !have.has(key)),
+                            PAGE_SIZE
+                        );
+                        for (const contactKeys of missing) {
+                            JT.status(
+                                statusElement,
+                                rows.length + ' rows loaded, reading rows of contacts from the journey history ...'
                             );
-                            for (const contactKeys of missing) {
-                                if (isStopRequested) {
-                                    break;
-                                }
-                                JT.status(
-                                    statusElement,
-                                    rows.length + ' rows loaded, reading rows of contacts from the journey history ...'
-                                );
-                                const extra = await JT.call('rows', {
+                            let extra;
+                            try {
+                                extra = await JT.call('rows', {
                                     deKey: de.key,
                                     sig: de.sig,
                                     cols: cols,
                                     field: de.keyField,
                                     values: contactKeys
                                 });
-                                for (const raw of extra.rows) {
-                                    rows.push(toPerson(de, raw));
+                            } catch (error) {
+                                if (error.stopped) {
+                                    break;
                                 }
+                                throw error;
                             }
-                            baseNote +=
-                                ' Only the first ' +
-                                firstReadOnly +
-                                ' rows of the data extension could be read in one go. Added are the rows of all contacts with journey history in the last ' +
-                                HISTORY_DAYS +
-                                ' days; older entries beyond the first rows are missing.';
-                            note(baseNote);
-                            JT.status(statusElement, rows.length + ' rows loaded.');
+                            for (const raw of extra.rows) {
+                                rows.push(toPerson(de, raw));
+                            }
                         }
-                    } finally {
-                        $('stopJourney').hidden = true;
+                        baseNote +=
+                            ' Only the first ' +
+                            firstReadOnly +
+                            ' rows of the data extension could be read in one go. Added are the rows of all contacts with journey history in the last ' +
+                            HISTORY_DAYS +
+                            ' days; older entries beyond the first rows are missing.';
+                        note(baseNote);
+                        JT.status(statusElement, rows.length + ' rows loaded.');
                     }
                     applyAll();
-                    if (isStopRequested) {
+                    if (JT.isStopped()) {
+                        JT.status(statusElement, rows.length + ' rows loaded.');
                         note(baseNote + ' Stopped: rows and journey history are incomplete.');
                     }
                     render();
@@ -2519,7 +2607,11 @@
                     const rows = [];
                     const skipped = [];
                     let done = 0;
+                    JT.status(statusElement, 'Searching ' + journeys.length + ' journeys ...');
                     await JT.pool(journeys, 3, async (journey) => {
+                        if (JT.isStopped()) {
+                            return;
+                        }
                         try {
                             const detail = (details[journey.key] ||= await JT.call('journey', {
                                 key: journey.key,
@@ -2545,6 +2637,9 @@
                                 skipped.push(journey.name);
                             }
                         } catch (error) {
+                            if (error.stopped) {
+                                return;
+                            }
                             if (error.fatal) {
                                 throw error;
                             }
@@ -2562,45 +2657,53 @@
                             keys.push(row.key);
                         }
                     }
-                    if (keys.length > 0) {
+                    if (keys.length > 0 && !JT.isStopped()) {
                         JT.status(statusElement, 'Reading journey history ...');
                         const groups = {};
-                        await JT.historyDays(
-                            {
-                                contactKeys: keys,
-                                columns: 'TransactionTime,ContactKey,Status,DefinitionName,ActivityName,ActivityType'
-                            },
-                            HISTORY_DAYS,
-                            (historyRows, daysDone, daysTotal) => {
-                                summarize(
-                                    historyRows,
-                                    (historyRow) => historyRow.DefinitionName + '\n' + historyRow.ContactKey,
-                                    groups
-                                );
-                                JT.status(
-                                    statusElement,
-                                    'Reading journey history ... ' + daysDone + ' of ' + daysTotal + ' days'
-                                );
+                        try {
+                            await JT.historyDays(
+                                {
+                                    contactKeys: keys,
+                                    columns:
+                                        'TransactionTime,ContactKey,Status,DefinitionName,ActivityName,ActivityType'
+                                },
+                                HISTORY_DAYS,
+                                (historyRows, daysDone, daysTotal) => {
+                                    summarize(
+                                        historyRows,
+                                        (historyRow) => historyRow.DefinitionName + '\n' + historyRow.ContactKey,
+                                        groups
+                                    );
+                                    JT.status(
+                                        statusElement,
+                                        'Reading journey history ... ' + daysDone + ' of ' + daysTotal + ' days'
+                                    );
+                                }
+                            );
+                            const matched = new Set();
+                            for (const row of rows) {
+                                const id = row.journey + '\n' + row.key;
+                                applySummary(row, groups[id], true);
+                                matched.add(id);
                             }
-                        );
-                        const matched = new Set();
-                        for (const row of rows) {
-                            const id = row.journey + '\n' + row.key;
-                            applySummary(row, groups[id], true);
-                            matched.add(id);
-                        }
-                        // journeys that are in the history but were not found through an entry data extension
-                        for (const [id, group] of Object.entries(groups)) {
-                            if (matched.has(id)) {
-                                continue;
+                            // journeys that are in the history but were not found through an entry data extension
+                            for (const [id, group] of Object.entries(groups)) {
+                                if (matched.has(id)) {
+                                    continue;
+                                }
+                                const row = {
+                                    journey: group.any.DefinitionName,
+                                    source: 'Journey history only',
+                                    key: group.any.ContactKey
+                                };
+                                applySummary(row, group, true);
+                                rows.push(row);
                             }
-                            const row = {
-                                journey: group.any.DefinitionName,
-                                source: 'Journey history only',
-                                key: group.any.ContactKey
-                            };
-                            applySummary(row, group, true);
-                            rows.push(row);
+                        } catch (error) {
+                            // after a stop the matches stay, without their history
+                            if (!error.stopped) {
+                                throw error;
+                            }
                         }
                     }
                     view.columns = [
@@ -2613,11 +2716,22 @@
                         ...historyColumns
                     ];
                     view.rows = rows;
-                    note(
-                        skipped.length > 0
-                            ? 'Not searchable (no entry data extension or no matching field): ' + skipped.join(', ')
-                            : ''
-                    );
+                    const notes = [];
+                    if (JT.isStopped()) {
+                        notes.push(
+                            'Cancelled: ' +
+                                done +
+                                ' of ' +
+                                journeys.length +
+                                ' journeys searched, journey history not read completely. The result is incomplete.'
+                        );
+                    }
+                    if (skipped.length > 0) {
+                        notes.push(
+                            'Not searchable (no entry data extension or no matching field): ' + skipped.join(', ')
+                        );
+                    }
+                    note(notes.join(' '));
                     JT.status(statusElement, rows.length + ' journey entries found for "' + term + '".');
                     $('exportContact').hidden = rows.length === 0;
                     render();
@@ -2692,8 +2806,8 @@
                 $('tabContact').addEventListener('click', () => {
                     selectTab(false);
                 });
-                $('formJourney').addEventListener('submit', JT.guard(statusElement, runJourney));
-                $('formContact').addEventListener('submit', JT.guard(statusElement, runContact));
+                $('formJourney').addEventListener('submit', JT.guard(statusElement, runJourney, true));
+                $('formContact').addEventListener('submit', JT.guard(statusElement, runContact, true));
                 $('exportJourney').addEventListener('click', JT.guard(statusElement, exportView));
                 $('exportContact').addEventListener('click', JT.guard(statusElement, exportView));
                 $('reloadJourneys').addEventListener(
@@ -2703,9 +2817,6 @@
                         journeys = await JT.fillJourneys($('journeySelect'), statusElement, true);
                     })
                 );
-                $('stopJourney').addEventListener('click', () => {
-                    isStopRequested = true;
-                });
                 $('rowFilter').addEventListener('input', () => {
                     view.filter = $('rowFilter').value.trim();
                     view.page = 0;

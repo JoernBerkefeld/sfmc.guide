@@ -108,6 +108,11 @@
         background: #fff;
         color: var(--jt-accent);
     }
+    button.jt-plain.jt-stop {
+        background: var(--jt-warn);
+        border-color: var(--jt-warn);
+        color: #fff;
+    }
     button:disabled {
         opacity: 0.5;
         cursor: default;
@@ -185,28 +190,79 @@
          * True after "Reload journey list": the server then skips its cache.
          */
         let isFresh = false;
+        /**
+         * Ends the requests of the search that runs now. It is only set while a search runs that
+         * can be stopped (see guard).
+         */
+        let stopper;
+
+        /**
+         * Stops the running search: its open requests end at once and fail with an error that has
+         * "stopped" set. A click on any button with the class "jt-stop" does this.
+         * @returns {void}
+         */
+        function stop() {
+            if (stopper) {
+                stopper.abort();
+            }
+        }
+
+        /**
+         * Says if the running search was stopped.
+         * @returns {boolean} True after stop() until the search has ended.
+         */
+        function isStopped() {
+            return Boolean(stopper && stopper.signal.aborted);
+        }
+
+        /**
+         * Waits some time. A stop ends the wait at once.
+         * @param {number} ms Time to wait in milliseconds.
+         * @param {AbortSignal} [signal] Signal of the running search.
+         * @returns {Promise<void>} Resolves after the time, or when the search was stopped.
+         */
+        function pause(ms, signal) {
+            return new Promise(function (resolve) {
+                const timer = setTimeout(resolve, ms);
+                if (signal) {
+                    signal.addEventListener(
+                        'abort',
+                        function () {
+                            clearTimeout(timer);
+                            resolve();
+                        },
+                        { once: true }
+                    );
+                }
+            });
+        }
 
         /**
          * Calls one server action on this same page and gives back its data.
          * Status 429 means Marketing Cloud asks for fewer requests. The call then waits as long as it
          * says (without a wait time, a little longer with each attempt) and tries again, up to five times.
+         * After a stop it fails at once with an error that has "stopped" set.
          * @param {string} action Name of the server action, for example "journeys" or "rows".
          * @param {object} [payload] Values for the action.
          * @param {number} [attempt] Number of tries so far. Leave it out when you call this.
          * @returns {Promise<object>} The data of the answer.
          */
         async function call(action, payload, attempt = 0) {
+            const signal = stopper && stopper.signal;
             try {
-                return await callOnce(action, payload);
+                return await callOnce(action, payload, signal);
             } catch (error) {
+                if (signal && signal.aborted) {
+                    const stopped = new Error('Stopped.');
+                    stopped.stopped = true;
+                    throw stopped;
+                }
                 const limited = /status 429 \(retry after (\d+) s\)/.exec(error.message);
                 if (!limited || attempt >= 5) {
                     throw error;
                 }
                 const seconds = Number(limited[1]) || 3 * (attempt + 1);
-                await new Promise(function (resolve) {
-                    setTimeout(resolve, seconds * 1000);
-                });
+                await pause(seconds * 1000, signal);
                 return call(action, payload, attempt + 1);
             }
         }
@@ -216,9 +272,10 @@
          * It does not try again. It reloads the page when the session has ended.
          * @param {string} action Name of the server action.
          * @param {object} [payload] Values for the action.
+         * @param {AbortSignal} [signal] Signal of the running search. A stop ends the request.
          * @returns {Promise<object>} The data of the answer.
          */
-        async function callOnce(action, payload) {
+        async function callOnce(action, payload, signal) {
             if (isFresh && (action === 'journeys' || action === 'journey')) {
                 payload = Object.assign({ fresh: true }, payload);
             }
@@ -233,7 +290,8 @@
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                body: body
+                body: body,
+                signal: signal
             });
             const text = await response.text();
             const from = text.indexOf('@@JT_BEGIN@@');
@@ -491,23 +549,51 @@
         }
 
         /**
+         * Shows or hides the buttons that stop a search (class "jt-stop").
+         * @param {boolean} isShown True to show them.
+         * @returns {void}
+         */
+        function showStop(isShown) {
+            for (const button of document.querySelectorAll('.jt-stop')) {
+                button.hidden = !isShown;
+            }
+        }
+
+        /**
          * Wraps an async form handler. Only one run happens at a time and errors go to the status line.
          * @param {HTMLElement} statusElement Element that shows the status text.
          * @param {function(): Promise<unknown>} handler The handler to run.
+         * @param {boolean} [canStop] True for a search that can be stopped: its stop buttons are shown
+         *     while it runs, and a click on one ends its requests at once.
          * @returns {function(Event): Promise<void>} Event listener for a form or a button.
          */
-        function guard(statusElement, handler) {
+        function guard(statusElement, handler, canStop) {
             return async function (event) {
                 event.preventDefault();
                 busy(true);
+                if (canStop) {
+                    stopper = new AbortController();
+                    showStop(true);
+                }
                 try {
                     await handler();
                 } catch (error) {
-                    status(statusElement, error.message, true);
+                    // a stop that the handler did not turn into a partial result
+                    status(statusElement, error.message, !error.stopped);
+                }
+                if (canStop) {
+                    stopper = undefined;
+                    showStop(false);
                 }
                 busy(false);
             };
         }
+
+        document.addEventListener('click', function (event) {
+            if (event.target.closest('.jt-stop')) {
+                stop();
+            }
+        });
 
         /**
          * Splits a list into smaller lists of a fixed size.
@@ -664,6 +750,7 @@
             isoDaysAgo: isoDaysAgo,
             busy: busy,
             guard: guard,
+            isStopped: isStopped,
             chunks: chunks,
             status: status,
             table: table,
