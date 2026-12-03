@@ -7,6 +7,8 @@ parent_url: /engagement/
 permalink: /engagement/mobilepush/
 platforms:
   - engagement
+post_image: /assets/images/mobilepush.jpg
+post_image_alt: "MobilePush setup: a fox detective with a magnifying glass inspects a phone showing a contact whose device ID is null"
 ---
 
 This page is for Marketing Cloud architects who set up push notifications together with an app team. The goal is simple: when a user registers or logs in to the app, Marketing Cloud has **one contact with your own ID as the contact key, and the user's device attached to it**.
