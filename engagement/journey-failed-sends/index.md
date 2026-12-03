@@ -31,6 +31,7 @@ This is the tool at the end of the page: failed and skipped sends with their rea
 | Journey history download API | The same, as CSV | Last 30 days. Needs an API token. |
 | Extract Not Sent | Sends that did not go out, with reason: held, build error, invalid address and more | A file on the SFTP, for the whole business unit. In our runs it held the events of the day before. |
 | SOAP object `NotSentEvent` | The same skipped sends, over the API | No reason. |
+| SOAP object [`BounceEvent`](#bounceevent-over-the-api) | Emails that were sent and then bounced, with the server's reason | Bounces only. Not in the tool yet. |
 | Entry-source data extension | The rows to send again | Does not know who failed. |
 | Data views with a SQL query | Contacts in the entry data extension without a send | No reason. Runs in Automation Studio only. |
 | [SQL over Not Sent data and entry rows](#combined-entry-rows-with-the-reason) | Skipped sends of one journey with reason and entry rows | Needs the Extract Not Sent automation. In our runs the newest day was missing. |
@@ -39,12 +40,14 @@ This is the tool at the end of the page: failed and skipped sends with their rea
 
 ## Failed is not the same as not sent
 
-Journey Builder history knows two outcomes for an email activity that matter here:
+Journey Builder history knows two outcomes for an email activity that matter here, and there is a third one it does not know at all:
 
 - **Failed.** A hard error. We saw it for a syntactically invalid email address. Nobuyuki Watanabe's post SFMC Tips #13 (linked under [Extract Not Sent](#extract-not-sent)) also names an empty address, a suppression or auto-suppression list, a domain exclusion and a List Detective exclusion; those we did not provoke.
 - **Complete, but nothing was sent.** The history counts the contact as a success although no email went out. We saw this for held contacts, and also for a contact whose email could not be built (reasons Build Email Error and Send Failure in the extract). The same post reports it for unsubscribed contacts and exclusion scripts; our test data had none of these.
 
-Everything on this page that is built on journey history finds the first group only. The SOAP object `NotSentEvent` finds the second group only. [Extract Not Sent](#extract-not-sent) lists both, with a reason, but a day late.
+- **Complete, sent, and then bounced.** The email went out and the receiving server refused it. Journey history shows Complete here too. These are in the SOAP object `BounceEvent`, see [`BounceEvent` over the API](#bounceevent-over-the-api).
+
+Everything on this page that is built on journey history finds the first group only. The SOAP object `NotSentEvent` finds the second group only. [Extract Not Sent](#extract-not-sent) lists the first two, with a reason, but a day late. Bounces are in neither.
 
 What we saw:
 
@@ -59,6 +62,20 @@ What we saw:
 A CloudPage can filter it by `TriggeredSendDefinitionObjectID`, which is `configurationArguments.triggeredSendId` of the email activity in the journey. Date filters are read as server time (UTC-6), and `EventDate` comes back exact to the minute. A row was readable about 40 seconds after the journey fired.
 
 It has no reason. The fields you can read are `SubscriberKey`, `EventDate`, `EventType`, `SendID`, `BatchID`, `TriggeredSendDefinitionObjectID`, `ListID`, `SubscriberID`, `Client.ID` and `PartnerKey`. So it tells you who was skipped and for which send, and Extract Not Sent tells you why.
+
+### `BounceEvent` over the API
+
+Bounces are the same kind of object as `NotSentEvent` and are read the same way, with a SOAP Retrieve or with WSProxy on a CloudPage. Zuzanna Jarczynska describes this family of objects (`SentEvent`, `OpenEvent`, `ClickEvent`, `BounceEvent`, `UnsubEvent`) on the blog sfmarketing.cloud, in the post [Retrieve tracking data since account inception using WSProxy](https://sfmarketing.cloud/2019/11/09/retrieve-tracking-data-since-account-inception-using-wsproxy/).
+
+What we saw on a business unit with real sends:
+
+- **It has the reason.** The fields we read are `SubscriberKey`, `EventDate`, `SendID`, `BatchID`, `TriggeredSendDefinitionObjectID`, `BounceCategory`, `BounceType`, `SMTPCode` and `SMTPReason`. `SMTPReason` held the answer of the receiving server, for example that the mailbox does not exist.
+- **It ties to the journey.** `TriggeredSendDefinitionObjectID` is `configurationArguments.triggeredSendId` of the email activity, as with `NotSentEvent`. All 75 bounces of the last 30 days belonged to seven email activities of running journeys.
+- **It can be filtered** by `TriggeredSendDefinitionObjectID`, by `SubscriberKey` and by `EventDate`. Each read took well under a second.
+- **It reaches far back.** The oldest bounce we got was 27 months old. Data views go back about six months; we saw that limit for `_Sent`.
+- **Journey history does not show it.** For one bounced contact the email rows of the two days around the bounce all had the status Complete.
+
+The tool below does not list bounces yet.
 
 ## Journey Builder UI
 

@@ -225,6 +225,20 @@ We ran this query as a query activity on a child business unit, against a runnin
 - A contact whose email failed in that journey was not in the result.
 - **`ENT._Subscribers` or `_Subscribers`?** The prefix `ENT.` reads the subscriber list of the whole account from a child business unit. On the parent business unit, leave the prefix away: the parent is the enterprise, and the prefix does not work there. On a child business unit that keeps its own subscriber list, plain `_Subscribers` reads that local list. In our run on a child business unit, plain `_Subscribers` left the email address empty in all 268 rows, and with `ENT.` every row had one. We did not run it on a parent business unit.
 
+### The same over SOAP, for one contact
+
+The sends behind `_Sent` can also be read over SOAP, as the object `SentEvent`, with WSProxy on a CloudPage. Zuzanna Jarczynska describes it on the blog sfmarketing.cloud, in the post [Retrieve tracking data since account inception using WSProxy](https://sfmarketing.cloud/2019/11/09/retrieve-tracking-data-since-account-inception-using-wsproxy/).
+
+For question B that means: one read of `SentEvent`, filtered by `SubscriberKey`, lists the emails a contact was sent. `TriggeredSendDefinitionObjectID` of each row is `configurationArguments.triggeredSendId` of an email activity in a journey, so the rows can be matched to journeys.
+
+What we saw for one contact on a business unit with more than 300 journeys:
+
+- The read returned ten sends of four email activities. The oldest was older than six months, so it reaches further back than the data view.
+- It took eight seconds. A read of `BounceEvent` for the same contact took a quarter of a second. So this is too slow to run for many contacts.
+- Like the data view, it holds sends, not journey entries.
+
+The tool below does not use it.
+
 Good for:
 
 - "Who was sent what" by a journey, across all its versions.
