@@ -7,6 +7,8 @@ parent_url: /engagement/
 permalink: /engagement/code-persistence/
 platforms:
   - engagement
+post_image: /assets/images/code-persistence.jpg
+post_image_alt: "Brandy the fox holds a magnifying glass over a code editor marked Saved, asking: is your code still there after Save?"
 ---
 
 You paste code into an email, a content block, a CloudPage or a script activity and press Save. The save succeeds, but is your code still there? Marketing Cloud Engagement removes some code without telling you. This page shows, for each content type, which kinds of code survive a save. It covers saving through the REST API and saving in the editor.
