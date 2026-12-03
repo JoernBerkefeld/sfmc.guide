@@ -27,6 +27,9 @@ layout: default
   </div>
 
   <div class="page-body prose">
+    {% if page.post_image %}
+      <p><img src="{{ page.post_image | relative_url }}" alt="{{ page.post_image_alt | escape }}"></p>
+    {% endif %}
     {{ content }}
   </div>
 

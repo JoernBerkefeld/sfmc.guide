@@ -8,6 +8,8 @@ permalink: /engagement/querying-data/
 platforms:
   - engagement
 test_scripts: complete
+post_image: /assets/images/querying-data.jpg
+post_image_alt: "Querying data in Marketing Cloud: a SQL SELECT goes into the SQL Converter, which turns it into SSJS, AMPscript or Handlebars and back"
 ---
 
 AMPscript has five functions that read rows from a Data Extension. All of them filter the same way: a list of column/value pairs that must all match exactly. This page shows which one to pick, how a SQL query from Automation Studio maps to them, and what the rows look like once you have them.

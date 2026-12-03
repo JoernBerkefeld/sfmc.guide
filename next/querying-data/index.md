@@ -8,6 +8,8 @@ permalink: /next/querying-data/
 platforms:
   - next
 test_scripts: complete
+post_image: /assets/images/querying-data.jpg
+post_image_alt: "Querying data in Marketing Cloud: a SQL SELECT goes into the SQL Converter, which turns it into SSJS, AMPscript or Handlebars and back"
 ---
 
 Marketing Cloud Next emails can read three kinds of data while they render: Sales Cloud objects (CRM), marketing objects (MO) and Data 360 data graphs (DG). Handlebars reads Sales Cloud objects and marketing objects with [`query`](/next/handlebars/helpers/query/) and [`queryFirst`](/next/handlebars/helpers/queryfirst/), and the data graph bound to the email through `$dataGraph` merge fields; AMPscript has [`RetrieveSalesforceObjects`](/next/ampscript/functions/retrievesalesforceobjects/) for Sales Cloud objects and the `Lookup` family for marketing objects. This page shows which call works for which source and how a SQL `WHERE` clause turns into each one. For Data Extensions in Marketing Cloud Engagement, see the sister page [Querying Data Extensions](/engagement/querying-data/).
