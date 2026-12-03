@@ -8,6 +8,8 @@ permalink: /tools/chrome-sfmc-ux-tools/
 platforms:
   - engagement
   - next
+post_image: /assets/images/chrome-sfmc-ux-tools.jpg
+post_image_alt: "A cartoon fox in a blue and orange armoured suit raises its fist, with the Salesforce Marketing Cloud, Chrome Web Store and SFMC UX Tools logos and the words SFMC UX Tools 2.0"
 ---
 
 Install it and Marketing Cloud's own screens do what you always expected them to do. Nothing to set up, nothing to log in to.
