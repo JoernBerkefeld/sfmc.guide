@@ -340,6 +340,9 @@
                  * @returns {string} The reason, or an empty text when all is fine.
                  */
                 function entryProblem(detail) {
+                    if (!detail.entry && detail.entryType === 'transactional-api') {
+                        return 'the transactional journey names no data extension for its sends';
+                    }
                     if (!detail.entry) {
                         return 'entry source "' + (detail.entryType || 'none') + '" has no event definition';
                     }
@@ -604,7 +607,11 @@
                         by = term.indexOf('@') > 0 ? 'email' : 'key';
                     }
                     const rows = [];
-                    const skipped = [];
+                    // journeys that were not searched, in three lists: no entry data extension (by reason),
+                    // no field of the wanted kind in it, and a search that failed
+                    const noSource = {};
+                    const noField = [];
+                    const failed = [];
                     let done = 0;
                     JT.status(statusElement, 'Searching ' + journeys.length + ' journeys ...');
                     await JT.pool(journeys, 3, async (journey) => {
@@ -618,7 +625,9 @@
                             }));
                             const de = detail.entry && detail.entry.de;
                             const field = de && (by === 'email' ? de.emailField : de.keyField);
-                            if (field) {
+                            if (!de) {
+                                (noSource[entryProblem(detail)] ||= []).push(journey.name);
+                            } else if (field) {
                                 const result = await JT.call('rows', {
                                     deKey: de.key,
                                     sig: de.sig,
@@ -633,7 +642,7 @@
                                     rows.push(row);
                                 }
                             } else {
-                                skipped.push(journey.name);
+                                noField.push(journey.name + ' ("' + de.name + '")');
                             }
                         } catch (error) {
                             if (error.stopped) {
@@ -642,7 +651,7 @@
                             if (error.fatal) {
                                 throw error;
                             }
-                            skipped.push(journey.name + ' (' + error.message + ')');
+                            failed.push(journey.name + ' (' + error.message + ')');
                         }
                         done++;
                         JT.status(
@@ -725,12 +734,31 @@
                                 ' journeys searched, journey history not read completely. The result is incomplete.'
                         );
                     }
-                    if (skipped.length > 0) {
+                    for (const [reason, names] of Object.entries(noSource)) {
+                        notes.push('Not searched, ' + reason + ' (' + names.length + '): ' + names.join(', '));
+                    }
+                    if (noField.length > 0) {
                         notes.push(
-                            'Not searchable (no entry data extension or no matching field): ' + skipped.join(', ')
+                            'Not searched, the entry data extension has no ' +
+                                (by === 'email' ? 'email address' : 'subscriber key') +
+                                ' field (' +
+                                noField.length +
+                                '): ' +
+                                noField.join(', ')
                         );
                     }
-                    note(notes.join(' '));
+                    if (failed.length > 0) {
+                        notes.push('Search failed (' + failed.length + '): ' + failed.join(', '));
+                    }
+                    if (Object.keys(noSource).length > 0 || noField.length > 0 || failed.length > 0) {
+                        notes.push(
+                            'These journeys are still listed as "Journey history only" when the contact was in them in the last ' +
+                                HISTORY_DAYS +
+                                ' days. That needs the subscriber key: from a match in another journey, or search by subscriber key.'
+                        );
+                    }
+                    // one paragraph per list
+                    note(notes.join('\n\n'));
                     JT.status(statusElement, rows.length + ' journey entries found for "' + term + '".');
                     $('exportContact').hidden = rows.length === 0;
                     render();

@@ -783,7 +783,7 @@
         /*
          * "journey2": values cached under the older name "journey" have no send ids
          */
-        var cacheName = 'journey2:' + jtString(p.key) + ':' + Number(p.version) + ':' + (p.withVersions ? 1 : 0);
+        var cacheName = 'journey4:' + jtString(p.key) + ':' + Number(p.version) + ':' + (p.withVersions ? 1 : 0);
         var out = p.fresh ? undefined : jtCacheGet(cacheName);
         if (!out) {
             out = jtReadJourney(session, p);
@@ -816,6 +816,60 @@
             }
         }
         return emails;
+    }
+
+    /**
+     * Finds the data extension that a transactional journey writes its sends to.
+     * @param {object} journey the journey as read over REST, with its activities
+     * @returns {string} ObjectID of that data extension, or an empty text when no activity names one
+     */
+    function jtSendLogId(journey) {
+        var list = journey.activities ? journey.activities : [];
+        var index, count;
+        for (index = 0, count = list.length; index < count; index++) {
+            var metadata = list[index].metaData;
+            if (metadata && metadata.highThroughput && metadata.highThroughput.dataExtensionId) {
+                return jtString(metadata.highThroughput.dataExtensionId);
+            }
+        }
+        return '';
+    }
+
+    /**
+     * Finds the field of the entry data extension that the journey itself uses as email address.
+     * A multi-step journey names it in its settings (defaults.email), for example
+     * {{Event.MyEventKey."Contact:Email"}}.
+     * @param {object} journey the journey as read over REST
+     * @param {string} eventKey key of the event definition of the journey
+     * @param {object[]} fields fields of the entry data extension, each with a name
+     * @returns {string} the real name of that field, or an empty text when the journey names none
+     *     or the data extension has no such field
+     */
+    function jtDefaultEmailField(journey, eventKey, fields) {
+        var list = journey.defaults && journey.defaults.email ? journey.defaults.email : [];
+        var prefix = '{{Event.' + eventKey + '.';
+        var listIndex, fieldIndex;
+        var listCount = list.length;
+        var fieldCount = fields.length;
+        for (listIndex = 0; listIndex < listCount; listIndex++) {
+            var text = jtString(list[listIndex]);
+            if (text.indexOf(prefix) != 0 || text.substring(text.length - 2) != '}}') {
+                continue;
+            }
+            var named = text.substring(prefix.length, text.length - 2);
+            /*
+             * a field name with special characters is wrapped in double quotes
+             */
+            if (named.length > 1 && named.charAt(0) == '"' && named.charAt(named.length - 1) == '"') {
+                named = named.substring(1, named.length - 1);
+            }
+            for (fieldIndex = 0; fieldIndex < fieldCount; fieldIndex++) {
+                if (jtString(fields[fieldIndex].name).toLowerCase() == named.toLowerCase()) {
+                    return fields[fieldIndex].name;
+                }
+            }
+        }
+        return '';
     }
 
     /**
@@ -875,6 +929,35 @@
                 };
                 if (eventResponse.data.dataExtensionId) {
                     out.entry.de = jtDeMeta(jtString(eventResponse.data.dataExtensionId));
+                    if (out.entry.de) {
+                        /*
+                         * what the journey names as email address wins over a guess by field type or name
+                         */
+                        var defaultEmail = jtDefaultEmailField(journey, eventKey, out.entry.de.fields);
+                        if (defaultEmail) {
+                            out.entry.de.emailField = defaultEmail;
+                        }
+                    }
+                }
+            }
+        }
+        if (!out.entry) {
+            /*
+             * a transactional journey has no event definition: its email activity names the
+             * data extension that logs every send (template TriggeredSendDataExtension, with the
+             * fields SubscriberKey and EmailAddress)
+             */
+            var sendLogId = jtSendLogId(journey);
+            if (sendLogId) {
+                out.entry = {
+                    eventKey: '',
+                    eventName: out.name,
+                    eventType: 'Transactional API',
+                    deName: '',
+                    de: jtDeMeta(sendLogId)
+                };
+                if (out.entry.de) {
+                    out.entry.deName = out.entry.de.name;
                 }
             }
         }

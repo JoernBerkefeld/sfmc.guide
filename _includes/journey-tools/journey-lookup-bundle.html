@@ -784,7 +784,7 @@
         /*
          * "journey2": values cached under the older name "journey" have no send ids
          */
-        var cacheName = 'journey2:' + jtString(p.key) + ':' + Number(p.version) + ':' + (p.withVersions ? 1 : 0);
+        var cacheName = 'journey4:' + jtString(p.key) + ':' + Number(p.version) + ':' + (p.withVersions ? 1 : 0);
         var out = p.fresh ? undefined : jtCacheGet(cacheName);
         if (!out) {
             out = jtReadJourney(session, p);
@@ -817,6 +817,60 @@
             }
         }
         return emails;
+    }
+
+    /**
+     * Finds the data extension that a transactional journey writes its sends to.
+     * @param {object} journey the journey as read over REST, with its activities
+     * @returns {string} ObjectID of that data extension, or an empty text when no activity names one
+     */
+    function jtSendLogId(journey) {
+        var list = journey.activities ? journey.activities : [];
+        var index, count;
+        for (index = 0, count = list.length; index < count; index++) {
+            var metadata = list[index].metaData;
+            if (metadata && metadata.highThroughput && metadata.highThroughput.dataExtensionId) {
+                return jtString(metadata.highThroughput.dataExtensionId);
+            }
+        }
+        return '';
+    }
+
+    /**
+     * Finds the field of the entry data extension that the journey itself uses as email address.
+     * A multi-step journey names it in its settings (defaults.email), for example
+     * {{Event.MyEventKey."Contact:Email"}}.
+     * @param {object} journey the journey as read over REST
+     * @param {string} eventKey key of the event definition of the journey
+     * @param {object[]} fields fields of the entry data extension, each with a name
+     * @returns {string} the real name of that field, or an empty text when the journey names none
+     *     or the data extension has no such field
+     */
+    function jtDefaultEmailField(journey, eventKey, fields) {
+        var list = journey.defaults && journey.defaults.email ? journey.defaults.email : [];
+        var prefix = '{{Event.' + eventKey + '.';
+        var listIndex, fieldIndex;
+        var listCount = list.length;
+        var fieldCount = fields.length;
+        for (listIndex = 0; listIndex < listCount; listIndex++) {
+            var text = jtString(list[listIndex]);
+            if (text.indexOf(prefix) != 0 || text.substring(text.length - 2) != '}}') {
+                continue;
+            }
+            var named = text.substring(prefix.length, text.length - 2);
+            /*
+             * a field name with special characters is wrapped in double quotes
+             */
+            if (named.length > 1 && named.charAt(0) == '"' && named.charAt(named.length - 1) == '"') {
+                named = named.substring(1, named.length - 1);
+            }
+            for (fieldIndex = 0; fieldIndex < fieldCount; fieldIndex++) {
+                if (jtString(fields[fieldIndex].name).toLowerCase() == named.toLowerCase()) {
+                    return fields[fieldIndex].name;
+                }
+            }
+        }
+        return '';
     }
 
     /**
@@ -876,6 +930,35 @@
                 };
                 if (eventResponse.data.dataExtensionId) {
                     out.entry.de = jtDeMeta(jtString(eventResponse.data.dataExtensionId));
+                    if (out.entry.de) {
+                        /*
+                         * what the journey names as email address wins over a guess by field type or name
+                         */
+                        var defaultEmail = jtDefaultEmailField(journey, eventKey, out.entry.de.fields);
+                        if (defaultEmail) {
+                            out.entry.de.emailField = defaultEmail;
+                        }
+                    }
+                }
+            }
+        }
+        if (!out.entry) {
+            /*
+             * a transactional journey has no event definition: its email activity names the
+             * data extension that logs every send (template TriggeredSendDataExtension, with the
+             * fields SubscriberKey and EmailAddress)
+             */
+            var sendLogId = jtSendLogId(journey);
+            if (sendLogId) {
+                out.entry = {
+                    eventKey: '',
+                    eventName: out.name,
+                    eventType: 'Transactional API',
+                    deName: '',
+                    de: jtDeMeta(sendLogId)
+                };
+                if (out.entry.de) {
+                    out.entry.deName = out.entry.de.name;
                 }
             }
         }
@@ -1431,6 +1514,8 @@
         background: #fff;
         border-left: 3px solid var(--jt-accent);
         color: var(--jt-muted);
+        /* a note can hold several paragraphs, separated by line breaks */
+        white-space: pre-line;
     }
     .jt-tablewrap {
         overflow-x: auto;
@@ -1538,9 +1623,40 @@
         }
 
         /**
+         * A request that fails after this time ran into the limit of a CloudPage request (30 seconds).
+         * Sending it again would only wait for the same limit once more.
+         */
+        const SLOW_REQUEST_MS = 25_000;
+        /**
+         * How often a request without an answer is sent again.
+         */
+        const LOST_RETRIES = 2;
+
+        /**
+         * Says if a failed request is worth a second try: it got no answer or the connection failed,
+         * it failed fast, and it does not continue an earlier read (Marketing Cloud may have moved
+         * that read on already). The journey history is left out: its caller reads a time range
+         * without an answer again in two halves.
+         * @param {Error} error The error of the request.
+         * @param {string} action Name of the server action.
+         * @param {object} [payload] Values for the action.
+         * @param {number} tookMs How long the request ran, in milliseconds.
+         * @returns {boolean} True when the request should be sent again.
+         */
+        function isLost(error, action, payload, tookMs) {
+            return (
+                (error.noAnswer || error instanceof TypeError) &&
+                action !== 'history' &&
+                !(payload && payload.requestId) &&
+                tookMs < SLOW_REQUEST_MS
+            );
+        }
+
+        /**
          * Calls one server action on this same page and gives back its data.
          * Status 429 means Marketing Cloud asks for fewer requests. The call then waits as long as it
          * says (without a wait time, a little longer with each attempt) and tries again, up to five times.
+         * A request that got no answer is sent again up to two times (see isLost).
          * After a stop it fails at once with an error that has "stopped" set.
          * @param {string} action Name of the server action, for example "journeys" or "rows".
          * @param {object} [payload] Values for the action.
@@ -1549,6 +1665,7 @@
          */
         async function call(action, payload, attempt = 0) {
             const signal = stopper && stopper.signal;
+            const started = Date.now();
             try {
                 return await callOnce(action, payload, signal);
             } catch (error) {
@@ -1556,6 +1673,10 @@
                     const stopped = new Error('Stopped.');
                     stopped.stopped = true;
                     throw stopped;
+                }
+                if (attempt < LOST_RETRIES && isLost(error, action, payload, Date.now() - started)) {
+                    await pause(1000 * (attempt + 1), signal);
+                    return call(action, payload, attempt + 1);
                 }
                 const limited = /status 429 \(retry after (\d+) s\)/.exec(error.message);
                 if (!limited || attempt >= 5) {
@@ -1597,7 +1718,7 @@
             const from = text.indexOf('@@JT_BEGIN@@');
             const to = text.lastIndexOf('@@JT_END@@');
             if (from === -1 || to === -1) {
-                const silent = new Error('The page did not answer (' + action + '). It may have timed out.');
+                const silent = new Error('No answer from the server (' + action + '). The request may have timed out.');
                 silent.noAnswer = true;
                 throw silent;
             }
@@ -2385,6 +2506,9 @@
                  * @returns {string} The reason, or an empty text when all is fine.
                  */
                 function entryProblem(detail) {
+                    if (!detail.entry && detail.entryType === 'transactional-api') {
+                        return 'the transactional journey names no data extension for its sends';
+                    }
                     if (!detail.entry) {
                         return 'entry source "' + (detail.entryType || 'none') + '" has no event definition';
                     }
@@ -2649,7 +2773,11 @@
                         by = term.indexOf('@') > 0 ? 'email' : 'key';
                     }
                     const rows = [];
-                    const skipped = [];
+                    // journeys that were not searched, in three lists: no entry data extension (by reason),
+                    // no field of the wanted kind in it, and a search that failed
+                    const noSource = {};
+                    const noField = [];
+                    const failed = [];
                     let done = 0;
                     JT.status(statusElement, 'Searching ' + journeys.length + ' journeys ...');
                     await JT.pool(journeys, 3, async (journey) => {
@@ -2663,7 +2791,9 @@
                             }));
                             const de = detail.entry && detail.entry.de;
                             const field = de && (by === 'email' ? de.emailField : de.keyField);
-                            if (field) {
+                            if (!de) {
+                                (noSource[entryProblem(detail)] ||= []).push(journey.name);
+                            } else if (field) {
                                 const result = await JT.call('rows', {
                                     deKey: de.key,
                                     sig: de.sig,
@@ -2678,7 +2808,7 @@
                                     rows.push(row);
                                 }
                             } else {
-                                skipped.push(journey.name);
+                                noField.push(journey.name + ' ("' + de.name + '")');
                             }
                         } catch (error) {
                             if (error.stopped) {
@@ -2687,7 +2817,7 @@
                             if (error.fatal) {
                                 throw error;
                             }
-                            skipped.push(journey.name + ' (' + error.message + ')');
+                            failed.push(journey.name + ' (' + error.message + ')');
                         }
                         done++;
                         JT.status(
@@ -2770,12 +2900,31 @@
                                 ' journeys searched, journey history not read completely. The result is incomplete.'
                         );
                     }
-                    if (skipped.length > 0) {
+                    for (const [reason, names] of Object.entries(noSource)) {
+                        notes.push('Not searched, ' + reason + ' (' + names.length + '): ' + names.join(', '));
+                    }
+                    if (noField.length > 0) {
                         notes.push(
-                            'Not searchable (no entry data extension or no matching field): ' + skipped.join(', ')
+                            'Not searched, the entry data extension has no ' +
+                                (by === 'email' ? 'email address' : 'subscriber key') +
+                                ' field (' +
+                                noField.length +
+                                '): ' +
+                                noField.join(', ')
                         );
                     }
-                    note(notes.join(' '));
+                    if (failed.length > 0) {
+                        notes.push('Search failed (' + failed.length + '): ' + failed.join(', '));
+                    }
+                    if (Object.keys(noSource).length > 0 || noField.length > 0 || failed.length > 0) {
+                        notes.push(
+                            'These journeys are still listed as "Journey history only" when the contact was in them in the last ' +
+                                HISTORY_DAYS +
+                                ' days. That needs the subscriber key: from a match in another journey, or search by subscriber key.'
+                        );
+                    }
+                    // one paragraph per list
+                    note(notes.join('\n\n'));
                     JT.status(statusElement, rows.length + ' journey entries found for "' + term + '".');
                     $('exportContact').hidden = rows.length === 0;
                     render();

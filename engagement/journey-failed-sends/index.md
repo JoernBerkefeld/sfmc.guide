@@ -217,7 +217,7 @@ To find the data extension of a journey over the API:
 Limits:
 
 - The data extension only holds rows that were not deleted or overwritten since the contact entered.
-- Transactional journeys (entry type `transactional-api`) have no event definition and no entry data extension.
+- Transactional journeys (entry type `transactional-api`) have no event definition and no entry data extension. They can have a data extension that logs their sends; the tool then uses that one.
 
 ### An API event lets invalid addresses in
 
@@ -338,7 +338,7 @@ Fix the cause before you send again. An invalid address fails a second time. How
 - The email activity filter matches by activity name.
 - If a failed contact is no longer in the entry data extension, the tool says how many are missing. Their lines keep the history columns.
 - Journey history does not say which entry row a failed send belongs to. If a contact has several rows in the entry data extension, the resend file holds all of them and the tool tells you. Check these rows before you import the file.
-- A journey without a readable entry data extension, such as a transactional journey, shows the history part only.
+- A journey without a readable data extension, such as a transactional journey that logs no sends, shows the history part only.
 - The tool only reads. It does not resend anything and changes nothing in Marketing Cloud except its own session rows.
 
 ### Reasons for skipped sends

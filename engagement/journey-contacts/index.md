@@ -128,14 +128,14 @@ This is the quickest way to get names. But be clear about what it shows:
 
 - It shows who was **offered** to the journey. A contact can be in the data extension and still not enter, for example because of the entry filter or the re-entry setting.
 - It only holds rows that were not deleted or overwritten since.
-- Transactional journeys have no entry data extension at all.
+- Transactional journeys have no entry data extension. They can have a data extension that logs their sends (see below).
 
 To find the data extension of a journey over the API:
 
 1. `GET /interaction/v1/interactions/key:{journeyKey}` and read `triggers[0].metaData.eventDefinitionKey`.
 2. `GET /interaction/v1/eventDefinitions/key:{eventDefinitionKey}` and read `dataExtensionId` and `dataExtensionName`.
 
-A transactional journey (entry type `transactional-api`) has no event definition.
+A transactional journey (entry type `transactional-api`) has no event definition. Its email activity can name a data extension that logs every send (`metaData.highThroughput.dataExtensionId` in the journey, built from the template "TriggeredSendDataExtension" with the fields `SubscriberKey` and `EmailAddress`). This is optional in the journey's settings.
 
 ## Data views with a SQL query
 
@@ -204,8 +204,9 @@ It combines two of the ways above: the entry-source data extension for email and
 - A contact that entered but is no longer in the entry data extension does not appear on the first tab.
 - **Journeys of a contact:** the tool searches the entry data extension of every running journey for the email address or key. Then it reads the journey history for the subscriber keys it found. Journeys that appear only in the history are added and marked "Journey history only".
 - A search by email address needs at least one entry data extension that holds this address. Otherwise the tool has no subscriber key to read the history with.
-- Journeys without an entry data extension, such as transactional journeys, cannot be searched. The tool names them below the result.
-- The tool finds the key, email and name fields by itself: the sendable field, the first field of type EmailAddress, and common field names. A data extension with unusual field names can end up with empty columns.
+- For a transactional journey the tool uses the data extension that logs its sends, if the journey has one.
+- Journeys that cannot be searched are named below the result, in one list per reason: no data extension, no field of the wanted kind in it, or a search that failed.
+- The tool finds the key, email and name fields by itself. For the email address it takes the field the journey names as its default email address (`defaults.email`), then the first field of type EmailAddress, then common field names. The key is the sendable field. A data extension with unusual field names can end up with empty columns.
 - Every result can be filtered and downloaded as CSV. The download holds all rows that match the filter. The tool reads the history for rows you have not opened yet before it writes the file.
 - The tool only reads. It changes nothing in Marketing Cloud except its own session rows.
 

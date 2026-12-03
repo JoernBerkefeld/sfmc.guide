@@ -130,6 +130,8 @@
         background: #fff;
         border-left: 3px solid var(--jt-accent);
         color: var(--jt-muted);
+        /* a note can hold several paragraphs, separated by line breaks */
+        white-space: pre-line;
     }
     .jt-tablewrap {
         overflow-x: auto;
@@ -237,9 +239,40 @@
         }
 
         /**
+         * A request that fails after this time ran into the limit of a CloudPage request (30 seconds).
+         * Sending it again would only wait for the same limit once more.
+         */
+        const SLOW_REQUEST_MS = 25_000;
+        /**
+         * How often a request without an answer is sent again.
+         */
+        const LOST_RETRIES = 2;
+
+        /**
+         * Says if a failed request is worth a second try: it got no answer or the connection failed,
+         * it failed fast, and it does not continue an earlier read (Marketing Cloud may have moved
+         * that read on already). The journey history is left out: its caller reads a time range
+         * without an answer again in two halves.
+         * @param {Error} error The error of the request.
+         * @param {string} action Name of the server action.
+         * @param {object} [payload] Values for the action.
+         * @param {number} tookMs How long the request ran, in milliseconds.
+         * @returns {boolean} True when the request should be sent again.
+         */
+        function isLost(error, action, payload, tookMs) {
+            return (
+                (error.noAnswer || error instanceof TypeError) &&
+                action !== 'history' &&
+                !(payload && payload.requestId) &&
+                tookMs < SLOW_REQUEST_MS
+            );
+        }
+
+        /**
          * Calls one server action on this same page and gives back its data.
          * Status 429 means Marketing Cloud asks for fewer requests. The call then waits as long as it
          * says (without a wait time, a little longer with each attempt) and tries again, up to five times.
+         * A request that got no answer is sent again up to two times (see isLost).
          * After a stop it fails at once with an error that has "stopped" set.
          * @param {string} action Name of the server action, for example "journeys" or "rows".
          * @param {object} [payload] Values for the action.
@@ -248,6 +281,7 @@
          */
         async function call(action, payload, attempt = 0) {
             const signal = stopper && stopper.signal;
+            const started = Date.now();
             try {
                 return await callOnce(action, payload, signal);
             } catch (error) {
@@ -255,6 +289,10 @@
                     const stopped = new Error('Stopped.');
                     stopped.stopped = true;
                     throw stopped;
+                }
+                if (attempt < LOST_RETRIES && isLost(error, action, payload, Date.now() - started)) {
+                    await pause(1000 * (attempt + 1), signal);
+                    return call(action, payload, attempt + 1);
                 }
                 const limited = /status 429 \(retry after (\d+) s\)/.exec(error.message);
                 if (!limited || attempt >= 5) {
@@ -296,7 +334,7 @@
             const from = text.indexOf('@@JT_BEGIN@@');
             const to = text.lastIndexOf('@@JT_END@@');
             if (from === -1 || to === -1) {
-                const silent = new Error('The page did not answer (' + action + '). It may have timed out.');
+                const silent = new Error('No answer from the server (' + action + '). The request may have timed out.');
                 silent.noAnswer = true;
                 throw silent;
             }
