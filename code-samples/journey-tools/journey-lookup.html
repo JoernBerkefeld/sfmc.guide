@@ -116,6 +116,15 @@
                 let view = { rows: [], columns: [], page: 0, filter: '', history: undefined };
 
                 /**
+                 * True while the tab "Who entered a journey" is open.
+                 */
+                let isJourneyTab = true;
+                /**
+                 * What each tab showed when it was left: its view, status text, note and link.
+                 */
+                const kept = { journey: undefined, contact: undefined };
+
+                /**
                  * Shows a text in the note box. Without a text the box is hidden.
                  * @param {string} [text] The text to show.
                  * @returns {void}
@@ -185,24 +194,59 @@
                     };
                     $('result').hidden = true;
                     $('pager').hidden = true;
-                    $('exportJourney').hidden = true;
-                    $('exportContact').hidden = true;
+                    $(isJourneyTab ? 'exportJourney' : 'exportContact').hidden = true;
                     note('');
                 }
 
                 /**
-                 * Switches between the two tabs and clears the result.
+                 * Shows the form of one tab. The result area is not touched.
                  * @param {boolean} journeyTab True for "Who entered a journey", false for "Journeys of a contact".
                  * @returns {void}
                  */
-                function selectTab(journeyTab) {
+                function showTab(journeyTab) {
+                    isJourneyTab = journeyTab;
                     $('tabJourney').setAttribute('aria-selected', journeyTab ? 'true' : 'false');
                     $('tabContact').setAttribute('aria-selected', journeyTab ? 'false' : 'true');
                     $('panelJourney').hidden = !journeyTab;
                     $('panelContact').hidden = journeyTab;
-                    reset();
-                    JT.status(statusElement, '');
-                    JT.writeState({ view: journeyTab ? '' : 'contact' });
+                }
+
+                /**
+                 * Switches between the two tabs. Each tab keeps its own result, texts and link: what the
+                 * tab showed before comes back, and the URL describes it again.
+                 * @param {boolean} journeyTab True for "Who entered a journey", false for "Journeys of a contact".
+                 * @returns {void}
+                 */
+                function selectTab(journeyTab) {
+                    if (journeyTab === isJourneyTab) {
+                        return;
+                    }
+                    kept[isJourneyTab ? 'journey' : 'contact'] = {
+                        view: view,
+                        status: statusElement.textContent,
+                        isError: statusElement.classList.contains('jt-error'),
+                        note: $('note').textContent,
+                        link: JT.readState()
+                    };
+                    showTab(journeyTab);
+                    const back = kept[journeyTab ? 'journey' : 'contact'];
+                    if (!back) {
+                        reset();
+                        JT.status(statusElement, '');
+                        JT.writeState({ view: journeyTab ? '' : 'contact' });
+                        return;
+                    }
+                    view = back.view;
+                    JT.status(statusElement, back.status, back.isError);
+                    note(back.note);
+                    JT.writeState(back.link);
+                    $(journeyTab ? 'exportJourney' : 'exportContact').hidden = view.rows.length === 0;
+                    if (view.columns.length > 0) {
+                        render();
+                    } else {
+                        $('result').hidden = true;
+                        $('pager').hidden = true;
+                    }
                 }
 
                 /**
@@ -716,7 +760,6 @@
                 function openLink() {
                     const state = JT.readState();
                     if (state.view === 'contact') {
-                        selectTab(false);
                         $('contactTerm').value = state.q || '';
                         if (state.by === 'email' || state.by === 'key') {
                             $('contactBy').value = state.by;
@@ -788,6 +831,8 @@
                     render();
                 });
 
+                // the tab of the link opens at once, before the journey list is loaded
+                showTab(JT.readState().view !== 'contact');
                 start();
             })();
         </script>
