@@ -49,7 +49,7 @@
     padding: 0.1em 0.5em;
     border-radius: $radius-full;
     margin-top: $space-1;
-    background: rgba($color-success, 0.1);
+    background: fade($color-success, 0.1);
     color: $color-success;
 
     &.is-none { background: $bg-elevated; color: $text-muted; }

@@ -14,20 +14,20 @@
     strong { display: block; margin-bottom: $space-1; }
 
     &--scope {
-      border: 1px solid rgba($accent-primary, 0.35);
+      border: 1px solid fade($accent-primary, 0.35);
       background: $accent-dim;
       color: $text-secondary;
     }
 
     &--version {
-      border: 1px solid rgba($color-warning, 0.4);
-      background: rgba($color-warning, 0.08);
+      border: 1px solid fade($color-warning, 0.4);
+      background: fade($color-warning, 0.08);
       color: $color-warning;
     }
 
     &--security {
-      border: 1px solid rgba($color-success, 0.35);
-      background: rgba($color-success, 0.08);
+      border: 1px solid fade($color-success, 0.35);
+      background: fade($color-success, 0.08);
       color: $color-success;
     }
   }
@@ -53,14 +53,14 @@
     color: $text-secondary;
 
     &--warning {
-      border-color: rgba($color-warning, 0.4);
-      background: rgba($color-warning, 0.08);
+      border-color: fade($color-warning, 0.4);
+      background: fade($color-warning, 0.08);
       color: $color-warning;
     }
 
     &--danger {
-      border-color: rgba($color-danger, 0.4);
-      background: rgba($color-danger, 0.08);
+      border-color: fade($color-danger, 0.4);
+      background: fade($color-danger, 0.08);
       color: $color-danger;
     }
 
@@ -121,10 +121,10 @@
 
   &--danger {
     background: transparent;
-    border-color: rgba($color-danger, 0.4);
+    border-color: fade($color-danger, 0.4);
     color: $color-danger;
 
-    &:hover:not(:disabled) { background: rgba($color-danger, 0.08); }
+    &:hover:not(:disabled) { background: fade($color-danger, 0.08); }
   }
 }
 
@@ -259,7 +259,7 @@
 
   &:hover,
   &:focus-visible {
-    background: rgba($color-danger, 0.12);
+    background: fade($color-danger, 0.12);
     color: $color-danger;
   }
 }
@@ -304,8 +304,8 @@
 .mpb-error {
   padding: $space-3 $space-4;
   border-radius: $radius-md;
-  border: 1px solid rgba($color-danger, 0.4);
-  background: rgba($color-danger, 0.08);
+  border: 1px solid fade($color-danger, 0.4);
+  background: fade($color-danger, 0.08);
   color: $color-danger;
   font-size: $text-sm;
   line-height: $leading-normal;

@@ -1,0 +1,54 @@
+'use strict';
+
+// Dark mode: every colour token has a light and a dark value, Sass never applies rgba() to a
+// CSS-variable colour, and the footer offers the Auto / Light / Dark choice.
+
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+
+function tokensIn(block) {
+    return [...block.matchAll(/--([\w-]+):/g)].map((m) => m[1]);
+}
+
+test('every CSS-variable colour in _variables.scss has a light and a dark value', () => {
+    const vars = [...read('_sass/_variables.scss').matchAll(/var\(--([\w-]+)\)/g)].map((m) => m[1]);
+    assert.ok(vars.length > 20, 'colour variables should use var()');
+    const theme = read('_sass/_theme.scss');
+    const light = tokensIn(theme.match(/:root\s*\{([^}]*)\}/)[1]);
+    const dark = tokensIn(theme.match(/\[data-theme='dark'\]\s*\{([^}]*)\}/)[1]);
+    for (const name of vars) {
+        assert.ok(light.includes(name), `--${name} missing in :root`);
+        assert.ok(dark.includes(name), `--${name} missing in [data-theme='dark']`);
+    }
+});
+
+test('no Sass rgba() on a colour variable (use fade() instead)', () => {
+    const files = [];
+    const walk = (d) => {
+        for (const e of fs.readdirSync(path.join(root, d), { withFileTypes: true })) {
+            const p = path.join(d, e.name);
+            if (e.isDirectory()) walk(p);
+            else if (p.endsWith('.scss')) files.push(p);
+        }
+    };
+    walk('_sass');
+    walk('assets/css');
+    for (const f of files) {
+        assert.doesNotMatch(read(f), /rgba\(\$/, `${f} uses rgba($var, …)`);
+    }
+});
+
+test('footer has the theme dropdown and head sets the theme before the stylesheet', () => {
+    const footer = read('_includes/footer.html');
+    for (const v of ['auto', 'light', 'dark']) {
+        assert.match(footer, new RegExp(`<option value="${v}">`));
+    }
+    assert.match(footer, /id="theme-select"/);
+    const head = read('_includes/head.html');
+    assert.ok(head.indexOf('sfmc-theme') < head.indexOf('main.css'), 'theme script must run before the stylesheet');
+});

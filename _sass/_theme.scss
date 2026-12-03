@@ -1,0 +1,132 @@
+// Light and dark colour values for the CSS custom properties used by _variables.scss.
+// <html data-theme> is set by the inline script in _includes/head.html (auto / light / dark).
+
+:root {
+  color-scheme: light;
+  --bg-base: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-elevated: #f1f5f9;
+  --bg-overlay: #e2e8f0;
+  --bg-hover: #e2e8f0;
+  --border-muted: #e2e8f0;
+  --border-default: #cbd5e1;
+  --border-emphasis: #0369a1;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --text-link: #0369a1;
+  --text-link-hover: #0c4a6e;
+  --accent-primary: #0369a1;
+  --accent-light: #0284c7;
+  --accent-dim: rgba(3, 105, 161, 0.12);
+  --color-success: #15803d;
+  --color-warning: #a16207;
+  --color-danger: #b91c1c;
+  --color-info: #0369a1;
+  --color-purple: #7c3aed;
+  --color-orange: #c2410c;
+  --color-lineage-accent: #f49825;
+  --syntax-keyword: #b91c1c;
+  --syntax-string: #0369a1;
+  --syntax-number: #0e7490;
+  --syntax-comment: #64748b;
+  --syntax-function: #6d28d9;
+  --syntax-variable: #c2410c;
+  --syntax-builtin: #0e7490;
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+  --shadow-lg: 0 8px 32px rgba(15, 23, 42, 0.12);
+  // Code blocks: VS Code "Light Modern" (same palette as chrome-sfmc-ux-tools editor-highlight.css)
+  --code-bg: #f8f8f8;
+  --code-fg: #3b3b3b;
+  --code-border: #e5e5e5;
+  --code-label-bg: #f0f0f0;
+  --code-keyword: #0000ff;
+  --code-control: #af00db;
+  --code-function: #795e26;
+  --code-variable: #001080;
+  --code-type: #267f99;
+  --code-string: #a31515;
+  --code-regexp: #811f3f;
+  --code-number: #098658;
+  --code-comment: #008000;
+  --code-operator: #000000;
+  --code-tag: #800000;
+  --code-attribute: #e50000;
+  --code-error: #cd3131;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg-base: #0b1120;
+  --bg-surface: #0f172a;
+  --bg-elevated: #1e293b;
+  --bg-overlay: #334155;
+  --bg-hover: #273449;
+  --border-muted: #1e293b;
+  --border-default: #334155;
+  --border-emphasis: #0ea5e9;
+  --text-primary: #e2e8f0;
+  --text-secondary: #a3b1c4;
+  --text-muted: #8695aa;
+  --text-link: #38bdf8;
+  --text-link-hover: #7dd3fc;
+  --accent-primary: #0284c7;
+  --accent-light: #38bdf8;
+  --accent-dim: rgba(56, 189, 248, 0.15);
+  --color-success: #4ade80;
+  --color-warning: #fbbf24;
+  --color-danger: #f87171;
+  --color-info: #38bdf8;
+  --color-purple: #a78bfa;
+  --color-orange: #fb923c;
+  --color-lineage-accent: #f49825;
+  --syntax-keyword: #ff7b72;
+  --syntax-string: #a5d6ff;
+  --syntax-number: #79c0ff;
+  --syntax-comment: #8b949e;
+  --syntax-function: #d2a8ff;
+  --syntax-variable: #ffa657;
+  --syntax-builtin: #79c0ff;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
+  // Code blocks: VS Code "Dark Modern"
+  --code-bg: #1f1f1f;
+  --code-fg: #cccccc;
+  --code-border: #2b2b2b;
+  --code-label-bg: #181818;
+  --code-keyword: #569cd6;
+  --code-control: #c586c0;
+  --code-function: #dcdcaa;
+  --code-variable: #9cdcfe;
+  --code-type: #4ec9b0;
+  --code-string: #ce9178;
+  --code-regexp: #d16969;
+  --code-number: #b5cea8;
+  --code-comment: #6a9955;
+  --code-operator: #d4d4d4;
+  --code-tag: #569cd6;
+  --code-attribute: #9cdcfe;
+  --code-error: #f44747;
+}
+
+// Components with fixed light colours that need a dark counterpart.
+[data-theme='dark'] {
+  input.mpb-input-warn,
+  .mpb-suffix-input input[type='text'].mpb-input-warn {
+    background: #3a2f0b;
+  }
+
+  .platform-badge--engagement {
+    color: #5eead4;
+  }
+
+  .platform-badge--next {
+    color: #c4b5fd;
+  }
+
+  .platform-badge--cli {
+    color: #a3b1c4;
+  }
+}

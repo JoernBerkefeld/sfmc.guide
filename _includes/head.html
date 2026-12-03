@@ -14,6 +14,33 @@
 <!-- PWA -->
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#f8fafc">
+
+<!-- Theme: runs before the stylesheet so a dark page never flashes white. Choice: auto (default) / light / dark. -->
+<script>
+  (function () {
+    var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    function stored() {
+      try { return localStorage.getItem('sfmc-theme') || 'auto'; } catch (e) { return 'auto'; }
+    }
+    function apply(choice) {
+      var dark = choice === 'dark' || (choice === 'auto' && mq && mq.matches);
+      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      var meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) { meta.setAttribute('content', dark ? '#0f172a' : '#f8fafc'); }
+    }
+    window.sfmcTheme = {
+      get: stored,
+      set: function (choice) {
+        try { localStorage.setItem('sfmc-theme', choice); } catch (e) { /* storage blocked: still apply for this page */ }
+        apply(choice);
+      }
+    };
+    apply(stored());
+    if (mq && mq.addEventListener) {
+      mq.addEventListener('change', function () { if (stored() === 'auto') { apply('auto'); } });
+    }
+  })();
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">

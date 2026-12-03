@@ -75,7 +75,7 @@ test('compiled market-variable overlays preserve hiding, stacking and responsive
     /cursor:\s*pointer/,
   );
   assert.match(declarations(css, '.mpb-mv-panel input:focus-visible'), /outline:\s*2px solid/);
-  assert.match(declarations(css, '.mpb-mv-input[aria-invalid=true]'), /border-color:\s*#b91c1c/);
+  assert.match(declarations(css, '.mpb-mv-input[aria-invalid=true]'), /border-color:\s*var\(--color-danger\)/);
 });
 
 test('compiled mode buttons use action sizing and hidden buttons override inline-flex', () => {

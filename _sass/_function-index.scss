@@ -173,8 +173,8 @@
 
 .cat-state--verified {
   color: $color-success;
-  background: rgba($color-success, 0.08);
-  border-color: rgba($color-success, 0.3);
+  background: fade($color-success, 0.08);
+  border-color: fade($color-success, 0.3);
 }
 
 // Inline badge next to a name. Neutral base; a colour modifier gives it meaning:
@@ -199,20 +199,20 @@
 }
 
 .cat-flag--warning {
-  border-color: rgba($color-warning, 0.3);
-  background: rgba($color-warning, 0.08);
+  border-color: fade($color-warning, 0.3);
+  background: fade($color-warning, 0.08);
   color: $color-warning;
 }
 
 .cat-flag--form {
-  border-color: rgba($color-purple, 0.3);
-  background: rgba($color-purple, 0.08);
+  border-color: fade($color-purple, 0.3);
+  background: fade($color-purple, 0.08);
   color: $color-purple;
 }
 
 .cat-flag--deprecated {
-  border-color: rgba($color-danger, 0.3);
-  background: rgba($color-danger, 0.08);
+  border-color: fade($color-danger, 0.3);
+  background: fade($color-danger, 0.08);
   color: $color-danger;
 }
 
@@ -225,8 +225,8 @@
   font-size: $text-xs;
   padding: 0.1em 0.5em;
   margin-left: 0.35em;
-  border: 1px solid rgba($color-warning, 0.35);
-  background: rgba($color-warning, 0.1);
+  border: 1px solid fade($color-warning, 0.35);
+  background: fade($color-warning, 0.1);
   border-radius: $radius-full;
   color: $color-warning;
 }

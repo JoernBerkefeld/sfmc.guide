@@ -2,7 +2,7 @@
 
 // ── Code blocks ───────────────────────────────────────────────────────────────
 
-// Rouge syntax highlighting (GitHub Dark style)
+// Rouge syntax highlighting
 .highlight {
   margin: $space-5 0;
   position: relative;
@@ -13,12 +13,12 @@
   &[data-lang]::before {
     content: attr(data-lang);
     display: block;
-    background-color: $bg-overlay;
+    background-color: var(--code-label-bg);
     color: $text-muted;
     font-family: $font-mono;
     font-size: $text-xs;
     padding: $space-2 $space-4;
-    border-bottom: 1px solid $border-default;
+    border-bottom: 1px solid var(--code-border);
     text-transform: uppercase;
     letter-spacing: 0.05em;
   }
@@ -30,24 +30,35 @@
   }
 }
 
-// Syntax colors for Rouge (GitHub Dark)
+// Syntax colors for Rouge: VS Code "Light Modern" / "Dark Modern" (tokens in _theme.scss),
+// the same palette chrome-sfmc-ux-tools uses for the Marketing Cloud code editors.
 .highlight {
-  background: $bg-elevated;
-  border: 1px solid $border-default;
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  color: var(--code-fg);
 
-  .c, .c1, .cm, .cs { color: $syntax-comment; font-style: italic; } // comments
-  .k, .kd, .kn, .kp, .kr, .kt { color: $syntax-keyword; font-weight: 500; } // keywords
-  .s, .s1, .s2, .sb, .sc, .sd, .se, .sh, .si, .sx { color: $syntax-string; } // strings
-  .m, .mf, .mh, .mi, .mo { color: $syntax-number; } // numbers
-  .n, .nv, .nx { color: $text-primary; } // names / variables
-  .na { color: $syntax-variable; } // attribute names
-  .nb { color: $syntax-builtin; } // builtins
-  .nf, .nc { color: $syntax-function; } // function/class names
-  .o, .ow { color: $syntax-keyword; } // operators
-  .p { color: $text-secondary; } // punctuation
-  .err { color: $color-danger; } // errors
-  .gd { color: $color-danger; background-color: rgba($color-danger, 0.1); } // diff deleted
-  .gi { color: $color-success; background-color: rgba($color-success, 0.1); } // diff inserted
+  pre,
+  pre code { background: transparent; color: var(--code-fg); }
+
+  .c, .c1, .cm, .cs { color: var(--code-comment); font-style: italic; } // comments
+  .cp, .ni, .bp { color: var(--code-keyword); } // preprocessor, entities, this/self
+  .k, .nn { color: var(--code-control); } // control flow (IF, return), Handlebars block helpers
+  .kd, .kr, .kt, .kn, .kp, .kc { color: var(--code-keyword); } // declarations, AMPscript delimiters, constants
+  .s, .s1, .s2, .sb, .sc, .sd, .sh, .si, .sx, .dl { color: var(--code-string); } // strings
+  .se { color: var(--code-regexp); } // escapes
+  .sr { color: var(--code-regexp); } // regular expressions
+  .m, .mf, .mh, .mi, .mo { color: var(--code-number); } // numbers
+  .n { color: var(--code-fg); } // plain names
+  .nv, .nx, .nl, .py { color: var(--code-variable); } // variables, properties, JSON keys
+  .nb, .nf, .nd { color: var(--code-function); } // functions (AMPscript built-ins too)
+  .nc { color: var(--code-type); } // classes / types
+  .na { color: var(--code-attribute); } // attribute names
+  .nt { color: var(--code-tag); } // tags
+  .o, .ow { color: var(--code-operator); } // operators
+  .p { color: var(--code-fg); } // punctuation
+  .err { color: var(--code-fg); } // lexer fallback for unrecognised characters, not real errors
+  .gd { color: var(--code-error); background-color: fade($color-danger, 0.1); } // diff deleted
+  .gi { color: $color-success; background-color: fade($color-success, 0.1); } // diff inserted
   .lineno { color: $text-muted; user-select: none; padding-right: $space-4; }
 }
 

@@ -1,6 +1,16 @@
 (function () {
   'use strict';
 
+  // ── Theme dropdown (footer) — window.sfmcTheme comes from the inline script in head.html ──
+
+  var themeSelect = document.getElementById('theme-select');
+  if (themeSelect && window.sfmcTheme) {
+    themeSelect.value = window.sfmcTheme.get();
+    themeSelect.addEventListener('change', function () {
+      window.sfmcTheme.set(themeSelect.value);
+    });
+  }
+
   // ── Mobile sidebar toggle ───────────────────────────────────────────────────
 
   var toggle = document.getElementById('mobile-menu-toggle');

@@ -61,7 +61,7 @@
   }
 
   mark {
-    background-color: rgba($color-warning, 0.25);
+    background-color: fade($color-warning, 0.25);
     color: $text-primary;
     border-radius: 2px;
     padding: 0 2px;

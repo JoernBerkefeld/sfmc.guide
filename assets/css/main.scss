@@ -2,6 +2,7 @@
 ---
 
 @use "variables" as *;
+@use "theme";
 @use "layout";
 @use "typography";
 @use "header";
@@ -59,7 +60,7 @@
 
   &:hover {
     color: $accent-light;
-    border-color: rgba($accent-primary, 0.5);
+    border-color: fade($accent-primary, 0.5);
     text-decoration: none;
   }
 }
@@ -122,9 +123,9 @@
   font-weight: 600;
   padding: 0.2em 0.6em;
   border-radius: $radius-full;
-  border: 1px solid rgba($color-warning, 0.4);
+  border: 1px solid fade($color-warning, 0.4);
   color: $color-warning;
-  background-color: rgba($color-warning, 0.08);
+  background-color: fade($color-warning, 0.08);
   margin-bottom: $space-4;
 }
 
@@ -304,6 +305,23 @@
     align-items: center;
     gap: 0.35em;
     vertical-align: baseline;
+  }
+
+  .footer-theme {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35em;
+    font-weight: 500;
+  }
+
+  .footer-theme-select {
+    font: inherit;
+    color: $text-secondary;
+    background-color: $bg-surface;
+    border: 1px solid $border-default;
+    border-radius: $radius-sm;
+    padding: 0.1em 0.3em;
+    cursor: pointer;
   }
 
   .footer-social-icon {

@@ -42,8 +42,8 @@
   // ── Types ───────────────────────────────────────────────────────────────────
 
   &--tip {
-    background-color: rgba($color-success, 0.08);
-    border-color: rgba($color-success, 0.3);
+    background-color: fade($color-success, 0.08);
+    border-color: fade($color-success, 0.3);
     color: $text-secondary;
 
     .callout-icon { color: $color-success; }
@@ -51,8 +51,8 @@
   }
 
   &--note {
-    background-color: rgba($color-info, 0.08);
-    border-color: rgba($color-info, 0.3);
+    background-color: fade($color-info, 0.08);
+    border-color: fade($color-info, 0.3);
     color: $text-secondary;
 
     .callout-icon { color: $color-info; }
@@ -60,8 +60,8 @@
   }
 
   &--warning {
-    background-color: rgba($color-warning, 0.08);
-    border-color: rgba($color-warning, 0.3);
+    background-color: fade($color-warning, 0.08);
+    border-color: fade($color-warning, 0.3);
     color: $text-secondary;
 
     .callout-icon { color: $color-warning; }
@@ -69,8 +69,8 @@
   }
 
   &--caution {
-    background-color: rgba($color-danger, 0.08);
-    border-color: rgba($color-danger, 0.3);
+    background-color: fade($color-danger, 0.08);
+    border-color: fade($color-danger, 0.3);
     color: $text-secondary;
 
     .callout-icon { color: $color-danger; }
@@ -78,8 +78,8 @@
   }
 
   &--bug {
-    background-color: rgba($color-purple, 0.08);
-    border-color: rgba($color-purple, 0.3);
+    background-color: fade($color-purple, 0.08);
+    border-color: fade($color-purple, 0.3);
     color: $text-secondary;
 
     .callout-icon { color: $color-purple; }
@@ -122,8 +122,8 @@
 
   &.is-available {
     color: $color-success;
-    background-color: rgba($color-success, 0.08);
-    border-color: rgba($color-success, 0.3);
+    background-color: fade($color-success, 0.08);
+    border-color: fade($color-success, 0.3);
   }
 
   &.is-unavailable {
@@ -156,33 +156,33 @@
 
   &.is-confirmed {
     color: $color-success;
-    background-color: rgba($color-success, 0.08);
-    border-color: rgba($color-success, 0.3);
+    background-color: fade($color-success, 0.08);
+    border-color: fade($color-success, 0.3);
   }
 
   &.differs-from-docs {
     color: $color-warning;
-    background-color: rgba($color-warning, 0.08);
-    border-color: rgba($color-warning, 0.3);
+    background-color: fade($color-warning, 0.08);
+    border-color: fade($color-warning, 0.3);
   }
 
   // ── Page-level verification status ──────────────────────────────────────
   &.status-verified {
     color: $color-success;
-    background-color: rgba($color-success, 0.08);
-    border-color: rgba($color-success, 0.3);
+    background-color: fade($color-success, 0.08);
+    border-color: fade($color-success, 0.3);
   }
 
   &.status-in-progress {
     color: $color-warning;
-    background-color: rgba($color-warning, 0.08);
-    border-color: rgba($color-warning, 0.3);
+    background-color: fade($color-warning, 0.08);
+    border-color: fade($color-warning, 0.3);
   }
 
   &.status-blocked {
     color: $color-danger;
-    background-color: rgba($color-danger, 0.08);
-    border-color: rgba($color-danger, 0.3);
+    background-color: fade($color-danger, 0.08);
+    border-color: fade($color-danger, 0.3);
   }
 
   &.status-pending {
@@ -194,8 +194,8 @@
   // ── Every chapter ships a runnable "Show test script" block ─────────────
   &.test-scripts-complete {
     color: $color-info;
-    background-color: rgba($color-info, 0.08);
-    border-color: rgba($color-info, 0.3);
+    background-color: fade($color-info, 0.08);
+    border-color: fade($color-info, 0.3);
   }
 }
 

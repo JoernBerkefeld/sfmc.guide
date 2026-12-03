@@ -100,7 +100,7 @@
 
   &.is-drop-target {
     border-color: $color-lineage-accent;
-    box-shadow: 0 0 0 2px rgba($color-lineage-accent, 0.35);
+    box-shadow: 0 0 0 2px fade($color-lineage-accent, 0.35);
   }
 
   &.is-drop-invalid {

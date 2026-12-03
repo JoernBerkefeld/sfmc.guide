@@ -1,42 +1,46 @@
-// ---- Color Palette (light, contrast to ssjs.guide dark) ----
+@use "sass:math";
 
-$bg-base:          #f8fafc;
-$bg-surface:       #ffffff;
-$bg-elevated:      #f1f5f9;
-$bg-overlay:       #e2e8f0;
-$bg-hover:         #e2e8f0;
+// ---- Color Palette ----
+// Colours are CSS custom properties so the theme can switch at runtime.
+// Light and dark values live in _theme.scss.
 
-$border-muted:     #e2e8f0;
-$border-default:   #cbd5e1;
-$border-emphasis:  #0369a1;
+$bg-base:          var(--bg-base);
+$bg-surface:       var(--bg-surface);
+$bg-elevated:      var(--bg-elevated);
+$bg-overlay:       var(--bg-overlay);
+$bg-hover:         var(--bg-hover);
 
-$text-primary:     #0f172a;
-$text-secondary:   #475569;
-$text-muted:       #64748b;
-$text-link:        #0369a1;
-$text-link-hover:  #0c4a6e;
+$border-muted:     var(--border-muted);
+$border-default:   var(--border-default);
+$border-emphasis:  var(--border-emphasis);
 
-$accent-primary:   #0369a1;
-$accent-light:     #0284c7;
-$accent-dim:       rgba(3, 105, 161, 0.12);
+$text-primary:     var(--text-primary);
+$text-secondary:   var(--text-secondary);
+$text-muted:       var(--text-muted);
+$text-link:        var(--text-link);
+$text-link-hover:  var(--text-link-hover);
 
-$color-success:    #15803d;
-$color-warning:    #a16207;
-$color-danger:     #b91c1c;
-$color-info:       #0369a1;
-$color-purple:     #7c3aed;
-$color-orange:     #c2410c;
+$accent-primary:   var(--accent-primary);
+$accent-light:     var(--accent-light);
+$accent-dim:       var(--accent-dim);
+
+$color-success:    var(--color-success);
+$color-warning:    var(--color-warning);
+$color-danger:     var(--color-danger);
+$color-info:       var(--color-info);
+$color-purple:     var(--color-purple);
+$color-orange:     var(--color-orange);
 // Marketing accent used for the lineage connector arrows (mirrors LINEAGE_ARROW_COLOR in the
 // pipeline-builder JS) and the drag-to-connect drop-target highlight.
-$color-lineage-accent: #f49825;
+$color-lineage-accent: var(--color-lineage-accent);
 
-$syntax-keyword:   #b91c1c;
-$syntax-string:    #0369a1;
-$syntax-number:    #0e7490;
-$syntax-comment:   #64748b;
-$syntax-function:  #6d28d9;
-$syntax-variable:  #c2410c;
-$syntax-builtin:   #0e7490;
+$syntax-keyword:   var(--syntax-keyword);
+$syntax-string:    var(--syntax-string);
+$syntax-number:    var(--syntax-number);
+$syntax-comment:   var(--syntax-comment);
+$syntax-function:  var(--syntax-function);
+$syntax-variable:  var(--syntax-variable);
+$syntax-builtin:   var(--syntax-builtin);
 
 $space-1:  0.25rem;
 $space-2:  0.5rem;
@@ -78,9 +82,9 @@ $radius-lg:  0.75rem;
 $radius-xl:  1rem;
 $radius-full: 9999px;
 
-$shadow-sm:  0 1px 2px rgba(15, 23, 42, 0.06);
-$shadow-md:  0 4px 12px rgba(15, 23, 42, 0.08);
-$shadow-lg:  0 8px 32px rgba(15, 23, 42, 0.12);
+$shadow-sm:  var(--shadow-sm);
+$shadow-md:  var(--shadow-md);
+$shadow-lg:  var(--shadow-lg);
 
 $transition-fast:   150ms ease;
 $transition-normal: 250ms ease;
@@ -96,3 +100,8 @@ $z-tooltip:  500;
 
 // Resting/min height of the sticky builder sub-header bar.
 $builder-header-height: 3rem;
+
+// Translucent variant of a colour variable (Sass rgba() cannot take var()).
+@function fade($color, $alpha) {
+  @return color-mix(in srgb, #{$color} #{math.div(math.round($alpha * 1000), 10) * 1%}, transparent);
+}

@@ -111,8 +111,8 @@
   pre {
     margin: $space-5 0;
     padding: $space-5;
-    background-color: $bg-elevated;
-    border: 1px solid $border-default;
+    background-color: var(--code-bg);
+    border: 1px solid var(--code-border);
     border-radius: $radius-md;
     overflow-x: auto;
     position: relative;
@@ -124,7 +124,7 @@
       background: none;
       border: none;
       padding: 0;
-      color: $text-primary;
+      color: var(--code-fg);
     }
   }
 

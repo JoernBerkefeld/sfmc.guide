@@ -240,7 +240,7 @@ input.mpb-input-warn {
 .mpb-mv-confirmation-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba($text-primary, 0.22);
+  background: fade($text-primary, 0.22);
   z-index: $z-overlay;
 }
 
@@ -439,7 +439,7 @@ input.mpb-input-warn {
 }
 
 @keyframes mpb-mv-flash {
-  from { background: rgba($accent-primary, 0.22); }
+  from { background: fade($accent-primary, 0.22); }
   to { background: transparent; }
 }
 
@@ -450,7 +450,7 @@ input.mpb-input-warn {
 }
 
 @keyframes mpb-mv-flash-delete {
-  from { background: rgba($color-danger, 0.28); }
+  from { background: fade($color-danger, 0.28); }
   to { background: transparent; }
 }
 
