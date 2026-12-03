@@ -677,39 +677,14 @@
       url: /tools/
     - title: Language Service article
       url: /tools/language-service-eslint-prettier/
-    - title: '— SFMC Highlights —'
-      url: /tools/#own-tools
-    - title: SFMC Language Service
-      url: /tools/vscode-sfmc-language/
-    - title: SFMC UX Tools (Chrome)
-      url: /tools/chrome-sfmc-ux-tools/
-    - title: SFMC MCP Server for Coding
-      url: /tools/mcp-server-sfmc/
+    - title: '— SFMC Online Tools —'
     - title: SQL Converter
       url: /tools/sql-converter/
-    - title: SFMC DevTools
-      url: /tools/mcdev/
     - title: SFMC DevTools Pipeline Builder
       url: /tools/mcdev-pipeline-builder/
-    - title: SFMC DevTools rules in pull requests
-      url: /tools/eslint-plugin-mcdev/
-    - title: SFMC Data Loader (VSCode)
-      url: /tools/vscode-sfmc-dataloader/
-    - title: '— MCN Highlights —'
-      url: /tools/#own-tools
-    - title: SF-CLI Plugin for CMS
-      url: /tools/sf-plugin-cms/
-    - title: SF-CLI Plugin for Data 360
-      url: /tools/sf-plugin-data/
     - title: '— Community —'
       url: /tools/#community-and-ecosystem
     - title: dataviews.io
       url: https://dataviews.io/
     - title: Diagramforce
       url: https://diagramforce.com/
-    - title: SSJS Manager
-      url: https://marketplace.visualstudio.com/items?itemName=FiB.ssjs-vsc
-    - title: MCFS AMPscript
-      url: https://marketplace.visualstudio.com/items?itemName=sergey-agadzhanov.AMPscript
-    - title: SFMC Companion
-      url: https://chromewebstore.google.com/detail/sfmc-companion/kllkonffdjfimimaellfmgnakhlbeicg
