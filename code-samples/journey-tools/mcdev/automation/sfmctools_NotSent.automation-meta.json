@@ -1,7 +1,7 @@
 {
-    "name": "JourneyTools_NotSent",
-    "description": "Copies the skipped sends (Extract Not Sent) into the data extension JourneyTools_NotSent every hour",
-    "key": "JourneyTools_NotSent",
+    "name": "sfmctools_NotSent",
+    "description": "Copies the skipped sends (Extract Not Sent) into the data extension sfmctools_NotSent every hour",
+    "key": "sfmctools_NotSent",
     "type": "scheduled",
     "status": "PausedSchedule",
     "schedule": {
@@ -16,7 +16,7 @@
             "activities": [
                 {
                     "r__type": "dataExtract",
-                    "r__key": "JourneyTools_NotSent"
+                    "r__key": "sfmctools_NotSent"
                 }
             ]
         },
@@ -25,7 +25,7 @@
             "activities": [
                 {
                     "r__type": "fileTransfer",
-                    "r__key": "JourneyTools_NotSent_ftp"
+                    "r__key": "sfmctools_NotSent_ftp"
                 }
             ]
         },
@@ -34,7 +34,7 @@
             "activities": [
                 {
                     "r__type": "fileTransfer",
-                    "r__key": "JourneyTools_NotSent_unzip"
+                    "r__key": "sfmctools_NotSent_unzip"
                 }
             ]
         },
@@ -43,7 +43,7 @@
             "activities": [
                 {
                     "r__type": "importFile",
-                    "r__key": "JourneyTools_NotSent"
+                    "r__key": "sfmctools_NotSent"
                 }
             ]
         }

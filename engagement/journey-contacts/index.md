@@ -18,7 +18,7 @@ Marketing Cloud Engagement has no single screen that answers either one in full.
 
 This is the tool at the end of the page. It answers both questions in the browser, for colleagues without API access. [Jump to the tool](#the-complete-solution-a-cloudpage-tool), or read on for the ways Marketing Cloud offers by itself.
 
-![The tab "Who entered a journey": a journey is picked, and a table lists made-up contacts with subscriber key, email, name, when they last entered, the number of entries, their last step and its status](/assets/images/code-samples/journey-lookup-who-entered.png)
+![The tab "Journeys of a contact": a search for a made-up email address lists five journeys the contact entered, each with an icon for the journey type, icons for the kinds of message it sends, the entry data extension it was found in and the time of the last entry. Above the table are filters for the journey type and the kinds of message](/assets/images/code-samples/journey-lookup-journeys-of-a-contact.png)
 
 {% include callout.html type="note" title="What was tested" content="Everything on this page was checked live between 1 and 3 December 2026, on two business units: the API calls, the Journey Builder screens and the SQL query. The few statements we could not check say so. The screenshots on this page show a test business unit with made-up contacts." %}
 
@@ -265,7 +265,7 @@ The pictures show made-up journeys and contacts, not real data.
 
 It combines the ways above: the lookup of the contact key, the data extension of every journey for email and names, and the journey history download for what really happened.
 
-{% include journey-tools/setup.md part="get" tool_key="JourneyTools_JourneyLookup" tool_file="journey-lookup.html" %}
+{% include journey-tools/setup.md part="get" tool_key="sfmctools_JourneyLookup" tool_file="journey-lookup.html" %}
 
 ### What the tool shows, and its limits
 
@@ -290,7 +290,7 @@ It combines the ways above: the lookup of the contact key, the data extension of
 - Every result can be filtered and downloaded as CSV. The download holds all rows that match the filter. The tool reads the history for rows you have not opened yet before it writes the file.
 - The tool only reads. It changes nothing in Marketing Cloud except its own session rows.
 
-{% include journey-tools/setup.md part="more" tool_key="JourneyTools_JourneyLookup" tool_file="journey-lookup.html" %}
+{% include journey-tools/setup.md part="more" tool_key="sfmctools_JourneyLookup" tool_file="journey-lookup.html" %}
 
 ## Related
 

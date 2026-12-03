@@ -1,8 +1,8 @@
 {
-    "name": "JourneyTools_NotSent_unzip",
+    "name": "sfmctools_NotSent_unzip",
     "description": "Unpacks the extract on the Enhanced FTP",
-    "customerKey": "JourneyTools_NotSent_unzip",
-    "fileSpec": "JourneyTools_NotSent-%%Year%%_%%Month%%_%%Day%%_%%Hour%%.zip",
+    "customerKey": "sfmctools_NotSent_unzip",
+    "fileSpec": "sfmctools_NotSent-%%Year%%_%%Month%%_%%Day%%_%%Hour%%.zip",
     "isEncrypted": false,
     "isCompressed": true,
     "maxFileAge": 0,

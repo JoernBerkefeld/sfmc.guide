@@ -1,20 +1,12 @@
 {
-    "CustomerKey": "JourneyTools_Session",
-    "Name": "JourneyTools_Session",
-    "Description": "Login sessions of the Journey Tools CloudPages (token per session, removed after one day)",
+    "CustomerKey": "sfmctools_NotSent",
+    "Name": "sfmctools_NotSent",
+    "Description": "Import target for NotSent.csv of a Tracking Extract (Extract Not Sent). Read by the Journey Tools CloudPage for the reason of skipped sends (optional)",
     "IsSendable": false,
     "IsTestable": false,
     "Fields": [
         {
-            "Name": "sid",
-            "DefaultValue": "",
-            "IsRequired": true,
-            "IsPrimaryKey": true,
-            "FieldType": "Text",
-            "MaxLength": 100
-        },
-        {
-            "Name": "csrf",
+            "Name": "ClientID",
             "DefaultValue": "",
             "IsRequired": false,
             "IsPrimaryKey": false,
@@ -22,7 +14,70 @@
             "MaxLength": 50
         },
         {
-            "Name": "secret",
+            "Name": "SendID",
+            "DefaultValue": "",
+            "IsRequired": true,
+            "IsPrimaryKey": true,
+            "FieldType": "Text",
+            "MaxLength": 50
+        },
+        {
+            "Name": "SubscriberKey",
+            "DefaultValue": "",
+            "IsRequired": true,
+            "IsPrimaryKey": true,
+            "FieldType": "Text",
+            "MaxLength": 254
+        },
+        {
+            "Name": "EmailAddress",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 254
+        },
+        {
+            "Name": "SubscriberID",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 50
+        },
+        {
+            "Name": "ListID",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 50
+        },
+        {
+            "Name": "EventDate",
+            "DefaultValue": "",
+            "IsRequired": true,
+            "IsPrimaryKey": true,
+            "FieldType": "Date"
+        },
+        {
+            "Name": "EventType",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 50
+        },
+        {
+            "Name": "BatchID",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 50
+        },
+        {
+            "Name": "TriggeredSendExternalKey",
             "DefaultValue": "",
             "IsRequired": false,
             "IsPrimaryKey": false,
@@ -30,57 +85,17 @@
             "MaxLength": 100
         },
         {
-            "Name": "mode",
+            "Name": "Reason",
             "DefaultValue": "",
             "IsRequired": false,
             "IsPrimaryKey": false,
             "FieldType": "Text",
-            "MaxLength": 10
-        },
-        {
-            "Name": "token",
-            "DefaultValue": "",
-            "IsRequired": false,
-            "IsPrimaryKey": false,
-            "FieldType": "Text",
-            "MaxLength": 4000
-        },
-        {
-            "Name": "refreshToken",
-            "DefaultValue": "",
-            "IsRequired": false,
-            "IsPrimaryKey": false,
-            "FieldType": "Text",
-            "MaxLength": 4000
-        },
-        {
-            "Name": "tokenExpires",
-            "DefaultValue": "",
-            "IsRequired": false,
-            "IsPrimaryKey": false,
-            "FieldType": "Text",
-            "MaxLength": 20
-        },
-        {
-            "Name": "sessionExpires",
-            "DefaultValue": "",
-            "IsRequired": false,
-            "IsPrimaryKey": false,
-            "FieldType": "Text",
-            "MaxLength": 20
-        },
-        {
-            "Name": "userName",
-            "DefaultValue": "",
-            "IsRequired": false,
-            "IsPrimaryKey": false,
-            "FieldType": "Text",
-            "MaxLength": 200
+            "MaxLength": 255
         }
     ],
     "r__folder_ContentType": "dataextension",
     "r__folder_Path": "Data Extensions",
-    "DataRetentionPeriodLength": 1,
+    "DataRetentionPeriodLength": 30,
     "ResetRetentionPeriodOnImport": false,
     "c__retentionPolicy": "individialRecords",
     "c__dataRetentionPeriodUnitOfMeasure": "Days"

@@ -39,8 +39,8 @@ export const BUNDLES = [
 
 /** Key of a shared block and its source file in `code-samples/`. */
 const SHARED_BLOCKS = {
-  JourneyTools_Lib: 'journey-tools/library.html',
-  JourneyTools_Client: 'journey-tools/client.html',
+  sfmctools_Lib: 'journey-tools/library.html',
+  sfmctools_Client: 'journey-tools/client.html',
 };
 
 /** Folder in `code-samples/` with the mcdev definitions, one sub-folder per metadata type. */
@@ -48,13 +48,13 @@ const MCDEV_SOURCE = 'journey-tools/mcdev';
 
 /** Folder of the downloads, and the name of the package in it. */
 const DOWNLOADS = 'assets/downloads/journey-tools';
-export const MCDEV_ZIP = 'journey-tools-mcdev.zip';
+export const MCDEV_ZIP = 'sfmctools_mcdev.zip';
 
 /** Key of each code snippet block in the package and its source file in `code-samples/`. */
 const PACKAGE_BLOCKS = {
   ...SHARED_BLOCKS,
-  JourneyTools_JourneyLookup: 'journey-tools/journey-lookup.html',
-  JourneyTools_FailedSends: 'journey-tools/failed-sends.html',
+  sfmctools_JourneyLookup: 'journey-tools/journey-lookup.html',
+  sfmctools_FailedSends: 'journey-tools/failed-sends.html',
 };
 
 const OPEN_TAG = '%%=Concat("<", "script>")=%%';
@@ -116,7 +116,7 @@ export function toBundle(toolSource, shared) {
     }
     bundled = bundled.replace(loader, () => blockSource.trimEnd());
   }
-  if (/ContentBlockByKey\(["']JourneyTools_/.test(bundled.replaceAll(/\/\*[\s\S]*?\*\//g, ''))) {
+  if (/ContentBlockByKey\(["']sfmctools_/.test(bundled.replaceAll(/\/\*[\s\S]*?\*\//g, ''))) {
     throw new Error('a bundle must not load a Journey Tools block');
   }
   return bundled;
@@ -216,7 +216,7 @@ export function packageFiles() {
       customerKey: key,
       assetType: { name: 'codesnippetblock', displayName: 'Code Snippet Block' },
       name: key,
-      r__folder_Path: 'Content Builder/JourneyTools',
+      r__folder_Path: 'Content Builder/sfmctools',
     };
     files.push(
       [

@@ -416,8 +416,8 @@ async function journeyToolPage(toolFile) {
     // the banner of the test mode is not part of the picture
     .replace(/%%\[\s*IF\s+@jtTestMode[\s\S]*?ENDIF\s*\]%%/i, '')
     .replace(/<script runat="server">[\s\S]*?<\/script>/i, '')
-    .replace(/%%=\s*ContentBlockByKey\(['"]JourneyTools_Lib['"]\)\s*=%%/, '')
-    .replace(/%%=\s*ContentBlockByKey\(['"]JourneyTools_Client['"]\)\s*=%%/, () => client)
+    .replace(/%%=\s*ContentBlockByKey\(['"]sfmctools_Lib['"]\)\s*=%%/, '')
+    .replace(/%%=\s*ContentBlockByKey\(['"]sfmctools_Client['"]\)\s*=%%/, () => client)
     .replace(/%%=\s*v\(@jtCsrf\)\s*=%%/i, 'demo')
     .replace(/%%=\s*v\(@jtUser\)\s*=%%/i, 'Alex Example')
     .replaceAll(/%%\[[\s\S]*?\]%%/g, '');

@@ -25,13 +25,13 @@
          */
         webClientId: '__JT_WEB_CLIENT_ID__',
         webClientSecret: '__JT_WEB_CLIENT_SECRET__',
-        sessionDe: 'JourneyTools_Session',
+        sessionDe: 'sfmctools_Session',
         sessionHours: 8,
         /* optional: journeys change rarely, so their list and details are kept here for a day
            instead of being read over REST on every search. The tools show how old that copy is and
            have a button to read it fresh. Without this data extension the tools work the same,
            just slower and with more REST calls. */
-        cacheDe: 'JourneyTools_Cache',
+        cacheDe: 'sfmctools_Cache',
         cacheMinutes: 1440,
         maxVersions: 10,
         /* the most contact keys that are asked for one email address (several contacts can share

@@ -387,7 +387,7 @@ Two downloads come out of it:
 
 Fix the cause before you send again. An invalid address fails a second time. How you bring the rows back into the journey depends on your entry source and is not part of the tool.
 
-{% include journey-tools/setup.md part="get" tool_key="JourneyTools_FailedSends" tool_file="failed-sends.html" %}
+{% include journey-tools/setup.md part="get" tool_key="sfmctools_FailedSends" tool_file="failed-sends.html" %}
 
 ### What the tool shows, and its limits
 
@@ -412,9 +412,9 @@ Fix the cause before you send again. An invalid address fails a second time. How
 
 This part is optional. To see why a send was skipped, the tool needs the data of [Extract Not Sent](#extract-not-sent) in a data extension:
 
-1. **With [SFMC DevTools](https://github.com/Accenture/sfmc-devtools) (mcdev):** deploy the automation part of [the mcdev package](#the-mcdev-package) with `mcdev deploy <credential>/<business unit> -m dataExtension dataExtract fileTransfer importFile automation`. It creates the automation `JourneyTools_NotSent` with its four steps and the data extension `JourneyTools_NotSent`, which keeps rows for 30 days. The automation is created with an hourly schedule that is paused: activate it in Automation Studio. mcdev also has the option `--schedule` for that; we did not try it.
-   **By hand:** build the automation described under [Extract Not Sent](#extract-not-sent) and add two steps: a file transfer that unpacks the zip file, and an import of the file `NotSent.csv` into a data extension with the columns of that file ([JourneyTools_NotSent.dataExtension-meta.json](/assets/downloads/journey-tools/JourneyTools_NotSent.dataExtension-meta.json) shows them). You can also use a data extension you already have: the tool reads the columns `SubscriberKey`, `SendID`, `EventDate` and `Reason`.
-2. Enter the external key of that data extension as `notSentDe` in the config of the tool: `JourneyTools_NotSent` if you used the package.
+1. **With [SFMC DevTools](https://github.com/Accenture/sfmc-devtools) (mcdev):** deploy the automation part of [the mcdev package](#the-mcdev-package) with `mcdev deploy <credential>/<business unit> -m dataExtension dataExtract fileTransfer importFile automation`. It creates the automation `sfmctools_NotSent` with its four steps and the data extension `sfmctools_NotSent`, which keeps rows for 30 days. The automation is created with an hourly schedule that is paused: activate it in Automation Studio. mcdev also has the option `--schedule` for that; we did not try it.
+   **By hand:** build the automation described under [Extract Not Sent](#extract-not-sent) and add two steps: a file transfer that unpacks the zip file, and an import of the file `NotSent.csv` into a data extension with the columns of that file ([sfmctools_NotSent.dataExtension-meta.json](/assets/downloads/journey-tools/sfmctools_NotSent.dataExtension-meta.json) shows them). You can also use a data extension you already have: the tool reads the columns `SubscriberKey`, `SendID`, `EventDate` and `Reason`.
+2. Enter the external key of that data extension as `notSentDe` in the config of the tool: `sfmctools_NotSent` if you used the package.
 
 One thing to know about the Enhanced FTP: the unpacked file is always called `NotSent.csv`. If several business units share one FTP account and each runs such an automation, they overwrite each other's file. Let them run at different minutes of the hour. Rows of another business unit do no harm in the tool, because it only reads rows of the journey's own sends.
 
@@ -429,7 +429,7 @@ What we tested for the skipped sends, on a test business unit with five held con
 - `mcdev execute` reported the automation as executed, but Automation Studio showed that it had not run. We started it with **Run Once** in the UI. The reason: Marketing Cloud accepts the start request for an automation that has never run and then starts nothing. So do the first run in Automation Studio. This is tracked as [Accenture/sfmc-devtools#2792](https://github.com/Accenture/sfmc-devtools/issues/2792).
 - **Not** tested in the tool: unsubscribed contacts and exclusion scripts, a journey with several email activities or versions, and how far back `NotSentEvent` reaches there. Read directly over the API on another business unit it reached back four and a half months.
 
-{% include journey-tools/setup.md part="more" tool_key="JourneyTools_FailedSends" tool_file="failed-sends.html" %}
+{% include journey-tools/setup.md part="more" tool_key="sfmctools_FailedSends" tool_file="failed-sends.html" %}
 
 ## Related
 

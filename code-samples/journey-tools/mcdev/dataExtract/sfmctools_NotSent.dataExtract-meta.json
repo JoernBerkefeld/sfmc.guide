@@ -1,7 +1,7 @@
 {
-    "name": "JourneyTools_NotSent",
-    "key": "JourneyTools_NotSent",
-    "fileSpec": "JourneyTools_NotSent-%%Year%%_%%Month%%_%%Day%%_%%Hour%%.zip",
+    "name": "sfmctools_NotSent",
+    "key": "sfmctools_NotSent",
+    "fileSpec": "sfmctools_NotSent-%%Year%%_%%Month%%_%%Day%%_%%Hour%%.zip",
     "intervalType": 2,
     "description": "Tracking extract with the sends that were skipped (Extract Not Sent)",
     "dataFields": [
