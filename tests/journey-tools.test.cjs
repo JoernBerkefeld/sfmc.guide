@@ -21,12 +21,12 @@ const SITE_ICON =
 const PAGES = [
   {
     slug: 'journey-contacts',
-    toolKey: 'sfmctools_JourneyLookup',
+    toolKey: 'sfmcguide_JourneyLookup',
     toolFile: 'journey-lookup.html',
   },
   {
     slug: 'journey-failed-sends',
-    toolKey: 'sfmctools_FailedSends',
+    toolKey: 'sfmcguide_FailedSends',
     toolFile: 'failed-sends.html',
   },
 ];
@@ -87,8 +87,8 @@ test('journey tools: tool blocks load the shared blocks by the documented keys',
   for (const { toolFile } of PAGES) {
     const code = read(`_includes/journey-tools/${toolFile}`);
     // the formatter decides on spacing and quote style of the AMPscript
-    assert.match(code, /%%=\s*ContentBlockByKey\(["']sfmctools_Lib["']\)\s*=%%/);
-    assert.match(code, /%%=\s*ContentBlockByKey\(["']sfmctools_Client["']\)\s*=%%/);
+    assert.match(code, /%%=\s*ContentBlockByKey\(["']sfmcguide_Lib["']\)\s*=%%/);
+    assert.match(code, /%%=\s*ContentBlockByKey\(["']sfmcguide_Client["']\)\s*=%%/);
     assert.ok(code.includes('jtRun();'));
   }
 });
@@ -98,7 +98,7 @@ test('journey tools: the one-piece version needs no other block', () => {
     const bundle = read(`_includes/journey-tools/${toolFile.replace('.html', '-bundle.html')}`);
     assert.doesNotMatch(
       bundle.replaceAll(/\/\*[\s\S]*?\*\//g, ''),
-      /ContentBlockByKey\(["']sfmctools_/,
+      /ContentBlockByKey\(["']sfmcguide_/,
       `${toolFile}: no shared block is loaded by key`,
     );
     assert.ok(bundle.includes('var jtConfig'), `${toolFile}: holds the server library`);
@@ -143,7 +143,7 @@ test('journey tools: setup offers the package and the one-piece code first, then
 
 test('journey tools: the mcdev downloads match the field tables', () => {
   const setup = read('_includes/journey-tools/setup.md');
-  for (const key of ['sfmctools_Session', 'sfmctools_Cache']) {
+  for (const key of ['sfmcguide_Session', 'sfmcguide_Cache']) {
     const file = `${DOWNLOADS}/${key}.dataExtension-meta.json`;
     assert.ok(setup.includes(`(/${file})`), `${key}: download is linked`);
     const de = JSON.parse(read(file));
@@ -173,10 +173,10 @@ test('journey tools: the mcdev downloads match the field tables', () => {
 
 test('journey tools: the Not Sent import target is offered as an mcdev download', () => {
   const page = read('engagement/journey-failed-sends/index.md');
-  const file = `${DOWNLOADS}/sfmctools_NotSent.dataExtension-meta.json`;
+  const file = `${DOWNLOADS}/sfmcguide_NotSent.dataExtension-meta.json`;
   assert.ok(page.includes(`(/${file})`), 'download is linked on the failed sends page');
   const de = JSON.parse(read(file));
-  assert.equal(de.CustomerKey, 'sfmctools_NotSent');
+  assert.equal(de.CustomerKey, 'sfmcguide_NotSent');
   const names = de.Fields.map((field) => field.Name);
   // the columns the tool reads for the reason of a skipped send
   for (const column of ['SubscriberKey', 'SendID', 'EventDate', 'Reason']) {
@@ -196,17 +196,17 @@ test('journey tools: the mcdev package holds everything but the CloudPage, and n
   const files = packageFiles();
   const names = files.map(([name]) => name);
   for (const expected of [
-    'dataExtension/sfmctools_Session.dataExtension-meta.json',
-    'dataExtension/sfmctools_Cache.dataExtension-meta.json',
-    'dataExtension/sfmctools_NotSent.dataExtension-meta.json',
-    'dataExtract/sfmctools_NotSent.dataExtract-meta.json',
-    'fileTransfer/sfmctools_NotSent_ftp.fileTransfer-meta.json',
-    'fileTransfer/sfmctools_NotSent_unzip.fileTransfer-meta.json',
-    'importFile/sfmctools_NotSent.importFile-meta.json',
-    'automation/sfmctools_NotSent.automation-meta.json',
-    'asset/other/sfmctools_Lib.asset-other-meta.html',
-    'asset/other/sfmctools_Lib.asset-other-meta.json',
-    'asset/other/sfmctools_FailedSends.asset-other-meta.html',
+    'dataExtension/sfmcguide_Session.dataExtension-meta.json',
+    'dataExtension/sfmcguide_Cache.dataExtension-meta.json',
+    'dataExtension/sfmcguide_NotSent.dataExtension-meta.json',
+    'dataExtract/sfmcguide_NotSent.dataExtract-meta.json',
+    'fileTransfer/sfmcguide_NotSent_ftp.fileTransfer-meta.json',
+    'fileTransfer/sfmcguide_NotSent_unzip.fileTransfer-meta.json',
+    'importFile/sfmcguide_NotSent.importFile-meta.json',
+    'automation/sfmcguide_NotSent.automation-meta.json',
+    'asset/other/sfmcguide_Lib.asset-other-meta.html',
+    'asset/other/sfmcguide_Lib.asset-other-meta.json',
+    'asset/other/sfmcguide_FailedSends.asset-other-meta.html',
   ]) {
     assert.ok(names.includes(expected), `${expected} is in the package`);
   }
@@ -226,20 +226,20 @@ test('journey tools: the mcdev package holds everything but the CloudPage, and n
   }
   const text = (name) => files.find(([file]) => file === name)[1].toString('utf8');
   // only the Not Sent extract is switched on, and the automation is not started by a deploy
-  const extract = JSON.parse(text('dataExtract/sfmctools_NotSent.dataExtract-meta.json'));
+  const extract = JSON.parse(text('dataExtract/sfmcguide_NotSent.dataExtract-meta.json'));
   const on = extract.dataFields.filter((field) => field.type === 'bool' && field.value === 'True');
   assert.deepEqual(
     on.map((field) => field.name),
     ['ExtractNotSent'],
   );
-  const automation = JSON.parse(text('automation/sfmctools_NotSent.automation-meta.json'));
+  const automation = JSON.parse(text('automation/sfmcguide_NotSent.automation-meta.json'));
   assert.equal(automation.status, 'PausedSchedule');
   assert.deepEqual(
     automation.steps.map((step) => step.activities[0].r__type),
     ['dataExtract', 'fileTransfer', 'fileTransfer', 'importFile'],
   );
-  const importFile = JSON.parse(text('importFile/sfmctools_NotSent.importFile-meta.json'));
-  assert.equal(importFile.destination.r__dataExtension_key, 'sfmctools_NotSent');
+  const importFile = JSON.parse(text('importFile/sfmcguide_NotSent.importFile-meta.json'));
+  assert.equal(importFile.destination.r__dataExtension_key, 'sfmcguide_NotSent');
   const setup = read('_includes/journey-tools/setup.md');
   assert.ok(setup.includes(`/${DOWNLOADS}/${MCDEV_ZIP}`), 'the package is linked in the setup');
   assert.ok(setup.includes('### The mcdev package'), 'the package has its own chapter');
@@ -248,10 +248,10 @@ test('journey tools: the mcdev package holds everything but the CloudPage, and n
 test('tool pages: title names sfmc.guide and the site icon is written into the page', () => {
   const icon = SITE_ICON;
   const titles = {
-    'code-samples/journey-tools/journey-lookup.html': 'SFMC Tools: Journey lookup | sfmc.guide',
-    'code-samples/journey-tools/failed-sends.html': 'SFMC Tools: Failed journey sends | sfmc.guide',
+    'code-samples/journey-tools/journey-lookup.html': 'Journey lookup | sfmc.guide',
+    'code-samples/journey-tools/failed-sends.html': 'Failed journey sends | sfmc.guide',
     'code-samples/mobilepush/mobilepush-check-page.html':
-      'SFMC Tools: MobilePush registration check | sfmc.guide',
+      'MobilePush registration check | sfmc.guide',
   };
   for (const [file, title] of Object.entries(titles)) {
     assert.ok(read(file).includes(`<title>${title}</title>`), `${file}: title`);

@@ -1,8 +1,8 @@
 {
-    "name": "sfmctools_NotSent_ftp",
+    "name": "sfmcguide_NotSent_ftp",
     "description": "Moves the extract from the safehouse to the Enhanced FTP",
-    "customerKey": "sfmctools_NotSent_ftp",
-    "fileSpec": "sfmctools_NotSent-%%Year%%_%%Month%%_%%Day%%_%%Hour%%.zip",
+    "customerKey": "sfmcguide_NotSent_ftp",
+    "fileSpec": "sfmcguide_NotSent-%%Year%%_%%Month%%_%%Day%%_%%Hour%%.zip",
     "isEncrypted": false,
     "isCompressed": false,
     "maxFileAge": 0,

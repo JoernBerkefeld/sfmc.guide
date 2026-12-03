@@ -265,7 +265,7 @@ The pictures show made-up journeys and contacts, not real data.
 
 It combines the ways above: the lookup of the contact key, the data extension of every journey for email and names, and the journey history download for what really happened.
 
-{% include journey-tools/setup.md part="get" tool_key="sfmctools_JourneyLookup" tool_file="journey-lookup.html" %}
+{% include journey-tools/setup.md part="get" tool_key="sfmcguide_JourneyLookup" tool_file="journey-lookup.html" %}
 
 ### What the tool shows, and its limits
 
@@ -290,7 +290,7 @@ It combines the ways above: the lookup of the contact key, the data extension of
 - Every result can be filtered and downloaded as CSV. The download holds all rows that match the filter. The tool reads the history for rows you have not opened yet before it writes the file.
 - The tool only reads. It changes nothing in Marketing Cloud except its own session rows.
 
-{% include journey-tools/setup.md part="more" tool_key="sfmctools_JourneyLookup" tool_file="journey-lookup.html" %}
+{% include journey-tools/setup.md part="more" tool_key="sfmcguide_JourneyLookup" tool_file="journey-lookup.html" %}
 
 ## Related
 

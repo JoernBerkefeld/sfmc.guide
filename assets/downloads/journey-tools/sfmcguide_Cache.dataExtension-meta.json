@@ -1,6 +1,6 @@
 {
-    "CustomerKey": "sfmctools_Cache",
-    "Name": "sfmctools_Cache",
+    "CustomerKey": "sfmcguide_Cache",
+    "Name": "sfmcguide_Cache",
     "Description": "Journey list and journey details of the Journey Tools CloudPages, kept for a few minutes to save REST calls (optional)",
     "IsSendable": false,
     "IsTestable": false,

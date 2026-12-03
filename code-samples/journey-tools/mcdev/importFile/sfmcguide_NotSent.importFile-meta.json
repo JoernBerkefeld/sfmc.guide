@@ -1,9 +1,9 @@
 {
     "allowErrors": true,
-    "customerKey": "sfmctools_NotSent",
+    "customerKey": "sfmcguide_NotSent",
     "dateFormatLocale": "en-US",
     "deleteFile": false,
-    "description": "Imports NotSent.csv from the Enhanced FTP into the data extension sfmctools_NotSent",
+    "description": "Imports NotSent.csv from the Enhanced FTP into the data extension sfmcguide_NotSent",
     "fieldMappings": [],
     "fieldMappingType": "InferFromColumnHeadings",
     "fileNamingPattern": "NotSent.csv",
@@ -16,14 +16,14 @@
     "maxFileAgeHours": 0,
     "maxImportFrequencyHours": 0,
     "maxFileAgeScheduleOffsetHours": 0,
-    "name": "sfmctools_NotSent",
+    "name": "sfmcguide_NotSent",
     "sendEmailNotification": false,
     "standardQuotedStrings": true,
     "encodingName": "utf-8",
     "sourceCustomObjectId": "",
     "destination": {
         "c__type": "DataExtension",
-        "r__dataExtension_key": "sfmctools_NotSent"
+        "r__dataExtension_key": "sfmcguide_NotSent"
     },
     "source": {
         "c__type": "File Location",

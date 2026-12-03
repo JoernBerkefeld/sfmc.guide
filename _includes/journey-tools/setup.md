@@ -26,7 +26,7 @@ There are two ways to set it up. Both end in the same tool.
 
 #### Way A: the SFMC DevTools package
 
-1. Download [sfmctools_mcdev.zip](/assets/downloads/journey-tools/sfmctools_mcdev.zip) and unpack it into the folder `deploy/<credential>/<business unit>/` of your mcdev project. [What is in the package](#the-mcdev-package) is listed below.
+1. Download [sfmcguide_mcdev.zip](/assets/downloads/journey-tools/sfmcguide_mcdev.zip) and unpack it into the folder `deploy/<credential>/<business unit>/` of your mcdev project. [What is in the package](#the-mcdev-package) is listed below.
 2. Deploy it:
 
    ```sh
@@ -42,11 +42,11 @@ There are two ways to set it up. Both end in the same tool.
 
    mcdev cannot create a CloudPage, so this step is manual. [CloudPages that are easy to deploy](/engagement/cloudpage-code-in-content-block/) explains the pattern.
 
-Continue with [the login](#the-login-for-both-ways). The config you fill in there is at the top of the block `sfmctools_Lib`.
+Continue with [the login](#the-login-for-both-ways). The config you fill in there is at the top of the block `sfmcguide_Lib`.
 
 #### Way B: one piece of code
 
-1. **Create the session data extension** `sfmctools_Session` by hand: see [the fields](#the-data-extensions) further down.
+1. **Create the session data extension** `sfmcguide_Session` by hand: see [the fields](#the-data-extensions) further down.
 2. **Create the CloudPage.** In CloudPages, add a landing page with the blank layout. Switch to **Code View**, delete everything in the editor and paste the code below. Publish the page and copy its URL.
 
 <details markdown="1">
@@ -85,7 +85,7 @@ Would you rather read the code in parts? [The code in three parts](#the-code-in-
    | `__JT_WEB_CLIENT_ID__`, `__JT_WEB_CLIENT_SECRET__` | Client id and secret of the Web App integration |
    | `__JT_TEST_KEY__`, `__JT_S2S_CLIENT_ID__`, `__JT_S2S_CLIENT_SECRET__` | Nothing: delete the placeholder and leave the quotes empty. They are only read in [test mode](#test-mode), which is switched off (`testMode: false`). |
 
-   - **Way A:** edit the file `asset/other/sfmctools_Lib.asset-other-meta.html` in your mcdev project and deploy it with `mcdev deploy <credential>/<business unit> -m asset:sfmctools_Lib`. The change is live at once. Keep that file out of a public repository once it holds your client secret.
+   - **Way A:** edit the file `asset/other/sfmcguide_Lib.asset-other-meta.html` in your mcdev project and deploy it with `mcdev deploy <credential>/<business unit> -m asset:sfmcguide_Lib`. The change is live at once. Keep that file out of a public repository once it holds your client secret.
    - **Way B:** edit the CloudPage and publish it again.
 
    The code contains no secrets until you enter yours.
@@ -94,20 +94,20 @@ Would you rather read the code in parts? [The code in three parts](#the-code-in-
 
 Two things to know before you go live:
 
-- The client secret sits in the code: in the block `sfmctools_Lib` (way A) or in the CloudPage (way B). Everyone who can open it in Marketing Cloud can read it.
+- The client secret sits in the code: in the block `sfmcguide_Lib` (way A) or in the CloudPage (way B). Everyone who can open it in Marketing Cloud can read it.
 - The session data extension holds access and refresh tokens in plain text. Limit who can see it.
 
-Optional, to save API calls: the data extension `sfmctools_Cache`. The package of way A creates it. For way B, see [the fields](#the-data-extensions). Without it the tool works the same, with more REST calls.
+Optional, to save API calls: the data extension `sfmcguide_Cache`. The package of way A creates it. For way B, see [the fields](#the-data-extensions). Without it the tool works the same, with more REST calls.
 
 ### The mcdev package
 
-[sfmctools_mcdev.zip](/assets/downloads/journey-tools/sfmctools_mcdev.zip) holds everything [SFMC DevTools](https://github.com/Accenture/sfmc-devtools) can create, which is all but the CloudPage:
+[sfmcguide_mcdev.zip](/assets/downloads/journey-tools/sfmcguide_mcdev.zip) holds everything [SFMC DevTools](https://github.com/Accenture/sfmc-devtools) can create, which is all but the CloudPage:
 
 | Folder | Content | Needed for |
 |---|---|---|
-| `dataExtension` | `sfmctools_Session`, `sfmctools_Cache`, `sfmctools_NotSent` | Login sessions, the optional cache, the optional reasons of skipped sends |
-| `asset` | The code snippet blocks `sfmctools_Lib`, `sfmctools_Client`, `sfmctools_JourneyLookup`, `sfmctools_FailedSends` | The code of both tools |
-| `dataExtract`, `fileTransfer`, `importFile`, `automation` | The automation `sfmctools_NotSent` with its four steps: Extract Not Sent, move the file to the Enhanced FTP, unpack it, import it | The reasons of skipped sends in the tool for failed sends (optional) |
+| `dataExtension` | `sfmcguide_Session`, `sfmcguide_Cache`, `sfmcguide_NotSent` | Login sessions, the optional cache, the optional reasons of skipped sends |
+| `asset` | The code snippet blocks `sfmcguide_Lib`, `sfmcguide_Client`, `sfmcguide_JourneyLookup`, `sfmcguide_FailedSends` | The code of both tools |
+| `dataExtract`, `fileTransfer`, `importFile`, `automation` | The automation `sfmcguide_NotSent` with its four steps: Extract Not Sent, move the file to the Enhanced FTP, unpack it, import it | The reasons of skipped sends in the tool for failed sends (optional) |
 
 The package serves both tools. If you set up the second tool later, only its CloudPage is missing.
 
@@ -119,17 +119,17 @@ mcdev deploy <credential>/<business unit> -m dataExtract fileTransfer importFile
 
 Things to know:
 
-- **Do not overwrite your config.** The block `sfmctools_Lib` in the package has a config with placeholders. Once you filled it in, a new download of the package deployed over it would put the placeholders back. Keep your filled-in file, or leave `asset:sfmctools_Lib` out of later deploys.
-- **Folders.** The data extensions go to the root folder "Data Extensions", the blocks to "Content Builder/sfmctools", the automation to "my automations". For other folders, change `r__folder_Path` in the files first. Some mcdev projects refuse the root folder for data extensions.
+- **Do not overwrite your config.** The block `sfmcguide_Lib` in the package has a config with placeholders. Once you filled it in, a new download of the package deployed over it would put the placeholders back. Keep your filled-in file, or leave `asset:sfmcguide_Lib` out of later deploys.
+- **Folders.** The data extensions go to the root folder "Data Extensions", the blocks to "Content Builder/sfmcguide", the automation to "my automations". For other folders, change `r__folder_Path` in the files first. Some mcdev projects refuse the root folder for data extensions.
 - **The automation is created paused.** It has an hourly schedule that does not run yet. To start it, activate the schedule in Automation Studio (mcdev also has the option `--schedule`; we did not try it). The schedule in the file uses the time zone "W. Europe Standard Time"; change it in the automation file if you need another. See [Reasons for skipped sends](/engagement/journey-failed-sends/#reasons-for-skipped-sends).
 - **Tracking Extract** must be enabled for your account, and the file transfers use the file location "ExactTarget Enhanced FTP". If yours has another name, change `r__fileLocation_name` in the two file transfer files and in the import file.
-- The single data extension files are also available one by one: [sfmctools_Session](/assets/downloads/journey-tools/sfmctools_Session.dataExtension-meta.json), [sfmctools_Cache](/assets/downloads/journey-tools/sfmctools_Cache.dataExtension-meta.json), [sfmctools_NotSent](/assets/downloads/journey-tools/sfmctools_NotSent.dataExtension-meta.json).
+- The single data extension files are also available one by one: [sfmcguide_Session](/assets/downloads/journey-tools/sfmcguide_Session.dataExtension-meta.json), [sfmcguide_Cache](/assets/downloads/journey-tools/sfmcguide_Cache.dataExtension-meta.json), [sfmcguide_NotSent](/assets/downloads/journey-tools/sfmcguide_NotSent.dataExtension-meta.json).
 
 ### The data extensions
 
 Both are not sendable, and all fields are of type Text. Name and external key are the same.
 
-**`sfmctools_Session`** (required):
+**`sfmcguide_Session`** (required):
 
 | Field | Length | Notes |
 |---|---|---|
@@ -143,7 +143,7 @@ Both are not sendable, and all fields are of type Text. Name and external key ar
 | `sessionExpires` | 20 | |
 | `userName` | 200 | |
 
-**`sfmctools_Cache`** (optional):
+**`sfmcguide_Cache`** (optional):
 
 | Field | Length | Notes |
 |---|---|---|
@@ -210,14 +210,14 @@ Test mode is for a first try without an Installed Package of type Web App. Set `
 
 The tool is made of three code snippet blocks. Way A deploys them as they are; the one-piece code of way B is the same three blocks put together. Read them here if you want to understand or change the code.
 
-- `sfmctools_Lib`: the server side (SSJS). Login, session, REST and data extension access. It holds the config.
-- `sfmctools_Client`: styles and browser helpers.
+- `sfmcguide_Lib`: the server side (SSJS). Login, session, REST and data extension access. It holds the config.
+- `sfmcguide_Client`: styles and browser helpers.
 - `{{ include.tool_key }}`: the tool itself. It loads the other two by their key.
 
 Both tools share the first two blocks. Without mcdev you can also create the three blocks by hand in Content Builder, as code snippet blocks with exactly these external keys, and give the CloudPage the one line from way A. A change to a block is live at once; the CloudPage does not have to be published again.
 
 <details markdown="1">
-<summary><code>sfmctools_Lib</code>: shared server library (SSJS)</summary>
+<summary><code>sfmcguide_Lib</code>: shared server library (SSJS)</summary>
 
 ```html
 {% include journey-tools/lib.html %}
@@ -226,7 +226,7 @@ Both tools share the first two blocks. Without mcdev you can also create the thr
 </details>
 
 <details markdown="1">
-<summary><code>sfmctools_Client</code>: shared styles and browser helpers</summary>
+<summary><code>sfmcguide_Client</code>: shared styles and browser helpers</summary>
 
 ```html
 {% include journey-tools/client.html %}

@@ -1,7 +1,7 @@
 {
-    "name": "sfmctools_NotSent",
-    "key": "sfmctools_NotSent",
-    "fileSpec": "sfmctools_NotSent-%%Year%%_%%Month%%_%%Day%%_%%Hour%%.zip",
+    "name": "sfmcguide_NotSent",
+    "key": "sfmcguide_NotSent",
+    "fileSpec": "sfmcguide_NotSent-%%Year%%_%%Month%%_%%Day%%_%%Hour%%.zip",
     "intervalType": 2,
     "description": "Tracking extract with the sends that were skipped (Extract Not Sent)",
     "dataFields": [
