@@ -14,6 +14,11 @@
 #
 # Only local/relative assets are touched. Absolute (`http://`, `https://`),
 # protocol-relative (`//`) and `data:`/`mailto:` URLs are returned unchanged.
+#
+# Pictures inside page content get the same token without any filter: a hook
+# rewrites every local `<img src>` of a rendered page (Markdown images included).
+# Without it a replaced picture keeps its URL, and the service worker and the
+# browser go on showing the old file.
 
 require 'digest'
 
@@ -38,7 +43,7 @@ module Jekyll
       path_part, hash, fragment = url.partition('#')
       path_only, _q, query = path_part.partition('?')
 
-      site = @context.registers[:site]
+      site = @cache_bust_site || @context.registers[:site]
       token = cache_bust_token(site, path_only)
       return url if token.nil?
 
@@ -103,3 +108,35 @@ module Jekyll
 end
 
 Liquid::Template.register_filter(Jekyll::CacheBustFilter)
+
+module Jekyll
+  # Adds the cache-busting token to the pictures of rendered pages.
+  class CacheBustImages
+    include CacheBustFilter
+
+    IMG_SRC = /(<img\b[^>]*?\bsrc=")([^"]+)(")/i.freeze
+
+    # @param site [Jekyll::Site] the current site
+    def initialize(site)
+      @cache_bust_site = site
+    end
+
+    # @param html [String] the rendered page
+    # @return [String] the page with a token on every local picture that has none yet
+    def rewrite(html)
+      html.gsub(IMG_SRC) do
+        lead = Regexp.last_match(1)
+        src = Regexp.last_match(2)
+        tail = Regexp.last_match(3)
+        src = cache_bust(src) unless src =~ /[?&]v=[0-9a-f]{10}\b/
+        "#{lead}#{src}#{tail}"
+      end
+    end
+  end
+end
+
+Jekyll::Hooks.register %i[pages documents], :post_render do |doc|
+  next unless doc.output_ext == '.html' && doc.output
+
+  doc.output = Jekyll::CacheBustImages.new(doc.site).rewrite(doc.output)
+end

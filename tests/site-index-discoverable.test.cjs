@@ -206,7 +206,8 @@ function assertCrudCell(html, expected) {
   const methods = methodList ? methodList.split(',') : [];
   assert.equal(icons.length, methods.length);
   for (const [index, icon] of icons.entries()) {
-    assert.ok(icon[1].includes(`src="/assets/icons/${methods[index]}.svg"`));
+    // the build adds a cache-busting token to every local picture
+    assert.ok(icon[1].includes(`src="/assets/icons/${methods[index]}.svg?v=`));
     const label = methods[index] === 'plugin' ? 'sf-plugin-data' : methods[index].toUpperCase();
     assert.ok(icon[1].includes(`alt="${label}"`));
     assert.ok(icon[1].includes(`title="${label}"`));

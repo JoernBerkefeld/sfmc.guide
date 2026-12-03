@@ -70,3 +70,23 @@ test(
     );
   },
 );
+
+test(
+  'pictures inside page content carry a token that matches the file',
+  { skip: !fs.existsSync(path.join(SITE, '_site/engagement/journey-contacts/index.html')) },
+  () => {
+    const html = fs.readFileSync(
+      path.join(SITE, '_site/engagement/journey-contacts/index.html'),
+      'utf8',
+    );
+    const pictures = [
+      ...html.matchAll(/<img\b[^>]*?\bsrc="(\/assets\/[^"?]+)(?:\?v=([0-9a-f]{10}))?"/g),
+    ];
+    assert.ok(pictures.length > 3, 'the page has pictures');
+    for (const [, src, token] of pictures) {
+      const file = fs.readFileSync(path.join(SITE, src));
+      const expected = crypto.createHash('md5').update(file).digest('hex').slice(0, 10);
+      assert.equal(token, expected, src);
+    }
+  },
+);
