@@ -138,6 +138,18 @@ function fakeBackend() {
     version,
     emails,
     definitionId: `00000000-0000-4000-8000-00000000000${position}`,
+    // Order Confirmation and Password Reset are transactional, the newsletter confirmation a single send
+    type: { 1: 'Transactional', 5: 'Transactional', 4: 'Quicksend' }[position] || 'Multistep',
+    messages: [
+      ['EMAILV2', 'PUSHNOTIFICATIONACTIVITY'],
+      ['EMAILV2'],
+      ['EMAILV2', 'SMSSYNC', 'WHATSAPPACTIVITY'],
+      ['EMAILV2', 'INAPPSYNCACTIVITY'],
+      ['EMAILV2'],
+      ['EMAILV2'],
+      ['EMAILV2', 'PUSHINBOXACTIVITY', 'PUSHNOTIFICATIONACTIVITY'],
+      ['EMAILV2', 'SMSSYNC'],
+    ][position],
     // every journey takes a slice of the contacts, overlapping with its neighbours
     members: contacts.filter((_, index) => (index + position * 7) % 8 < 5 || position === 1),
   }));
@@ -234,7 +246,7 @@ function fakeBackend() {
           key: j.key,
           name: j.name,
           version: j.version,
-          type: 'Multistep',
+          type: j.type,
         })),
         ageSeconds: 7 * 60,
         keptMinutes: 15,
@@ -253,6 +265,38 @@ function fakeBackend() {
         more: false,
         requestId: '',
       };
+    }
+    if (action === 'contactKeys') {
+      return {
+        keys: contacts.filter((c) => c.EmailAddress === p.email).map((c) => c.SubscriberKey),
+        more: false,
+      };
+    }
+    if (action === 'contactSearch') {
+      const items = p.journeys.map(({ key }) => {
+        const found = journeys.find((j) => j.key === key);
+        return {
+          field: 'SubscriberKey',
+          detail: {
+            entryType: 'APIEvent',
+            type: found.type,
+            messages: found.messages,
+            entry: {
+              eventType: 'APIEvent',
+              eventName: found.name + ' Entry',
+              de: {
+                name: found.name + ' Entry',
+                keyField: 'SubscriberKey',
+                emailField: 'EmailAddress',
+                firstNameField: 'FirstName',
+                lastNameField: 'LastName',
+              },
+            },
+          },
+          rows: found.members.filter((row) => p.keys.includes(row.SubscriberKey)),
+        };
+      });
+      return { items, done: items.length, limited: false, retryAfter: 0 };
     }
     const journey =
       journeys.find((j) => j.key === p.key) || journeys.find((j) => j.key + '_Entry' === p.deKey);

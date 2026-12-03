@@ -20,7 +20,7 @@ This is the tool at the end of the page. It answers both questions in the browse
 
 ![The tab "Who entered a journey": a journey is picked, and a table lists made-up contacts with subscriber key, email, name, when they last entered, the number of entries, their last step and its status](/assets/images/code-samples/journey-lookup-who-entered.png)
 
-{% include callout.html type="note" title="What was tested" content="Everything on this page was checked live on 1 and 2 December 2026, on two business units: the API calls, the Journey Builder screens and the SQL query. The few statements we could not check say so. The screenshots on this page show a test business unit with made-up contacts." %}
+{% include callout.html type="note" title="What was tested" content="Everything on this page was checked live between 1 and 3 December 2026, on two business units: the API calls, the Journey Builder screens and the SQL query. The few statements we could not check say so. The screenshots on this page show a test business unit with made-up contacts." %}
 
 ## The short answer
 
@@ -31,7 +31,7 @@ This is the tool at the end of the page. It answers both questions in the browse
 | Journey history download API | A and B | Last 30 days. Contact key only. Needs an API token. |
 | Entry-source data extension | A, roughly | Shows who was offered to the journey, not who entered. |
 | Data views with a SQL query | Who was sent an email by a journey | Sends, not entries. Runs in Automation Studio only. |
-| [CloudPage tool](#the-complete-solution-a-cloudpage-tool) | A and B, with email and names | History part covers 30 days. Names come from the entry data extension. |
+| [CloudPage tool](#the-complete-solution-a-cloudpage-tool) | A and B, with email and names, for all journey types | History part covers 30 days. Names come from the entry data extension. |
 
 ## Journey Builder UI
 
@@ -49,7 +49,7 @@ This is the tool at the end of the page. It answers both questions in the browse
 - In the API data behind this screen, every entry writes a row of the entry event (activity type `Trigger`) and a row with the activity type `StartInteractionActivity`. The tool below counts the entry event.
 - According to Salesforce help, deleted journeys and drafts are not included. We did not check that.
 
-For question B, search the History tab for the contact key. If you only have an email address, look up the contact key first, for example in Contact Builder.
+For question B, search the History tab for the contact key. If you only have an email address, look up the contact key first: see [From an email address to the contact key](#from-an-email-address-to-the-contact-key).
 
 ### Contact path in one journey
 
@@ -60,6 +60,36 @@ For question B, search the History tab for the contact key. If you only have an 
    ![Journey canvas with the Health panel: Find Contact Path shows the contact key and the step where this contact stopped, here an email with the status Failed and its reason](/assets/images/journey-ui/health-contact-path.png)
 
 Only the last 30 days are available. This answers "is this contact in this journey, and where". It does not list all journeys of a contact.
+
+## From an email address to the contact key
+
+Journey history, the contact path and most data extensions of a journey work with the contact key (subscriber key), not with the email address. So the first step for question B is often to find the key.
+
+- **Email Studio:** Subscribers → All Subscribers → **Search**, search where "Email Address" is equal to the address. The result shows the subscriber key. This found a contact that the API search below did not.
+- **Contact Builder:** All Contacts, search by email address.
+- **Over the API, two places.** Ask both, because the first one can miss contacts:
+
+  ```http
+  POST https://{subdomain}.rest.marketingcloudapis.com/contacts/v1/addresses/email/search
+  Authorization: Bearer {access token}
+  Content-Type: application/json
+
+  {
+      "ChannelAddressList": ["someone@example.com"],
+      "MaximumCount": 5
+  }
+  ```
+
+  The answer lists the contact keys of each address in `channelAddressResponseEntities[].contactKeyDetails[].contactKey`. An address without a contact comes back with one empty entry.
+
+  The second place is the All Subscribers list: a SOAP retrieve of the object `Subscriber` with the property `SubscriberKey` and a filter `EmailAddress` equals the address. It works from a child business unit too.
+
+What we saw:
+
+- **The contact search can miss contacts.** On one business unit it returned no key for an address that All Subscribers held. On another it returned two keys of an address, and All Subscribers returned the same two plus five more. We did not find out why.
+- **The body names matter.** With `channelAddressList` and `maxResults` in lower case the call was accepted, but only one key came back.
+- **Several contacts can share one address.** Use all keys you get.
+- According to Nobuyuki Watanabe, in the post [SFMC Tips #22: Searching for Contact Key from Email Address in the Marketing Cloud App](https://medium.com/@marketingcloudtips/searching-for-contact-key-from-email-address-in-the-marketing-cloud-app-0f026db10e4a) on medium.com/@marketingcloudtips, the contact search returns at most five keys per address, newest contacts first. We could only test two.
 
 ## Journey history download API
 
@@ -130,12 +160,40 @@ This is the quickest way to get names. But be clear about what it shows:
 - It only holds rows that were not deleted or overwritten since.
 - Transactional journeys have no entry data extension. They can have a data extension that logs their sends (see below).
 
-To find the data extension of a journey over the API:
+### Finding the data extension and its fields
 
-1. `GET /interaction/v1/interactions/key:{journeyKey}` and read `triggers[0].metaData.eventDefinitionKey`.
-2. `GET /interaction/v1/eventDefinitions/key:{eventDefinitionKey}` and read `dataExtensionId` and `dataExtensionName`.
+How you get from a journey to its data extension depends on the journey type. `GET /interaction/v1/interactions/key:{journeyKey}?extras=activities` returns the journey with `definitionType`:
 
-A transactional journey (entry type `transactional-api`) has no event definition. Its email activity can name a data extension that logs every send (`metaData.highThroughput.dataExtensionId` in the journey, built from the template "TriggeredSendDataExtension" with the fields `SubscriberKey` and `EmailAddress`). This is optional in the journey's settings.
+| `definitionType` | Name in Journey Builder | Where the data extension is |
+|---|---|---|
+| `Multistep` | Multi-Step Journey | Through the entry event: read `triggers[0].metaData.eventDefinitionKey`, then `GET /interaction/v1/eventDefinitions/key:{eventDefinitionKey}` and read `dataExtensionId` and `dataExtensionName`. |
+| `Quicksend` | Single Send Journey | Not tested. The tool treats it like a multi-step journey. |
+| `Transactional` | Transactional Send Journey | No event definition (entry type `transactional-api`). The email activity names a data extension that logs every send: `activities[].metaData.highThroughput.dataExtensionId`. It is built from the template "TriggeredSendDataExtension" and has the fields `SubscriberKey` and `EmailAddress`. A journey can also have none. |
+
+Which field holds the contact:
+
+- **Subscriber key:** these data extensions are sendable, and the sendable field is the contact key. Over SOAP it is `SendableDataExtensionField.Name` of the `DataExtension` object. Its name differs from journey to journey.
+- **Email address:** a multi-step journey with an email activity names the field in its own settings: `defaults.email` holds a text like `{% raw %}{{Event.<eventDefinitionKey>."<field name>"}}{% endraw %}`.
+- **No email address at all:** a journey that only sends push notifications has an empty `defaults.email`, and its data extension may not hold an email address. On one business unit that was the case for 41 of about 280 multi-step journeys. Such a journey can only be searched by contact key.
+
+So the reliable way to look for a contact in all journeys is by contact key. Resolve an email address to its keys first.
+
+### What a journey sends
+
+The activities of a journey tell which kinds of message it sends. These are the activity types of the message activities, as the journey names them:
+
+| Activity type | Message activity in Journey Builder |
+|---|---|
+| `EMAILV2` | Email |
+| `INAPPSYNCACTIVITY` | In-App Message |
+| `PUSHINBOXACTIVITY` | Inbox |
+| `SENDTOLINESYNC` | LINE Message |
+| `PUSHNOTIFICATIONACTIVITY` | Push Notification |
+| `SMSSYNC` | SMS |
+| `WHATSAPPACTIVITY` | WhatsApp |
+| `WHATSAPPSESSIONTRANSFERACTIVITY` | WhatsApp Session Transfer |
+
+We read these type names from a journey that held one activity of each kind. In journey history we saw rows of `EMAILV2` and `PUSHNOTIFICATIONACTIVITY` only; the other kinds had no traffic on our business units.
 
 ## Data views with a SQL query
 
@@ -184,14 +242,14 @@ The tool is one login-protected CloudPage with two tabs:
 
 ![The tab "Who entered a journey": a journey is picked, and a table lists made-up contacts with subscriber key, email, name, when they last entered, the number of entries, their last step and its status](/assets/images/code-samples/journey-lookup-who-entered.png)
 
-![The tab "Journeys of a contact": a search for a made-up email address lists five journeys the contact entered, each with the entry data extension it was found in and the time of the last entry](/assets/images/code-samples/journey-lookup-journeys-of-a-contact.png)
+![The tab "Journeys of a contact": a search for a made-up email address lists five journeys the contact entered, each with an icon for the journey type, icons for the kinds of message it sends, the entry data extension it was found in and the time of the last entry. Above the table are filters for the journey type and the kinds of message](/assets/images/code-samples/journey-lookup-journeys-of-a-contact.png)
 
 The pictures show made-up journeys and contacts, not real data.
 
 - **Who entered a journey.** Pick a running journey. The tool lists the contacts with subscriber key, email, first name, last name, the time they last entered, how often they entered, their last step and its status.
-- **Journeys of a contact.** Enter an email address or a subscriber key. The tool lists the journeys the contact is in.
+- **Journeys of a contact.** Enter an email address or a subscriber key. The tool lists the journeys the contact is in, with the journey type and the kinds of message each journey sends, and filters for both.
 
-It combines two of the ways above: the entry-source data extension for email and names, and the journey history download for what really happened.
+It combines the ways above: the lookup of the contact key, the data extension of every journey for email and names, and the journey history download for what really happened.
 
 {% include journey-tools/setup.md part="get" tool_key="JourneyTools_JourneyLookup" tool_file="journey-lookup.html" %}
 
@@ -202,10 +260,18 @@ It combines two of the ways above: the entry-source data extension for email and
 - A row without any history shows "no history in the last 30 days". A row with history but without an entry event shows "more than 30 days ago".
 - The history lookup covers the current journey version and up to nine versions before it.
 - A contact that entered but is no longer in the entry data extension does not appear on the first tab.
-- **Journeys of a contact:** the tool searches the entry data extension of every running journey for the email address or key. Then it reads the journey history for the subscriber keys it found. Journeys that appear only in the history are added and marked "Journey history only".
-- A search by email address needs at least one entry data extension that holds this address. Otherwise the tool has no subscriber key to read the history with.
-- For a transactional journey the tool uses the data extension that logs its sends, if the journey has one.
-- Journeys that cannot be searched are named below the result, in one list per reason: no data extension, no field of the wanted kind in it, or a search that failed.
+- **Find journey** in front of the journey list narrows it while you type part of a name or key.
+- **Journeys of a contact** works by contact key:
+  1. An email address is turned into its contact keys first, from the contact search and from All Subscribers (see [From an email address to the contact key](#from-an-email-address-to-the-contact-key)). The note above the result names the keys that were used.
+  2. The data extension of every running journey is searched by its subscriber key field. That covers journeys without an email address in their data extension, such as push journeys. For a transactional journey it is the data extension that logs its sends.
+  3. The journey history of the last 30 days is read for these keys. Journeys that appear only in the history are added and marked "Journey history only".
+- If no contact key is found for an email address, the tool searches by email address instead. Journeys whose data extension has no email field are then left out and named.
+- With a known key, a data extension is searched by key only. A row that holds the email address under a contact key Marketing Cloud does not link to it is not found.
+- **Type and Messages columns.** Each journey shows an icon for its type and eight icons for the kinds of message, always in the same order: in colour when the journey sends this kind, grey when not. The CSV file holds the names as text. A journey that no longer runs has no icons.
+- **Filters.** Above the result you pick a journey type and tick the kinds of message; a journey is shown when it sends any of the ticked kinds. All kinds are ticked at first, which shows everything. The filters work on the result that is loaded and are part of the link.
+- Journeys that could not be searched are named below the result, in one list per reason: no data extension, no field of the wanted kind in it, or a search that failed.
+- **Speed.** On an account with more than 300 running journeys, the search sends ten journeys per request and four requests at a time. The server reads the setup of each journey from its cache and searches the data extension. The note above the result says how many setups came from the cache, how old the oldest is, and how many seconds the server spent on setups and on searches.
+- **Cancel** ends a running search at once and shows what was found so far. A request that gets no answer is sent again up to two times.
 - The tool finds the key, email and name fields by itself. For the email address it takes the field the journey names as its default email address (`defaults.email`), then the first field of type EmailAddress, then common field names. The key is the sendable field. A data extension with unusual field names can end up with empty columns.
 - Every result can be filtered and downloaded as CSV. The download holds all rows that match the filter. The tool reads the history for rows you have not opened yet before it writes the file.
 - The tool only reads. It changes nothing in Marketing Cloud except its own session rows.

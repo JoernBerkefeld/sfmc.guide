@@ -70,7 +70,7 @@ Would you rather read the code in parts? [The code in three parts](#the-code-in-
    |---|---|
    | Automation → Journeys: Read | Journey list, journey details and journey history |
    | Data → Data Extensions: Read | Entry events and their data extensions |
-   | Contacts → List and Subscribers: Read | The contact keys in the journey history |
+   | Contacts → List and Subscribers: Read | The contact keys in the journey history, and the lookup of the contact keys of an email address |
 
    The third one is easy to miss. Without it everything seems to work, but journey history returns the text `Contact Unknown` in place of every contact key. The tool then stops with a message that names the missing permission.
 
@@ -157,14 +157,16 @@ Give both a retention policy that deletes individual rows after one day. A sessi
 
 #### How fresh the data is
 
-The tool tells you how old the journey data on screen is. Under the form you read, for example, "338 running journeys. List read 7 minutes ago, kept for up to 15 minutes." When you pick a journey, its details carry the same kind of line.
+The journey list and the setup of each journey (its type, entry source, data extension, fields and activities) change rarely, so the tool keeps them for a day. That is what makes a search over hundreds of journeys fast: reading one setup from Marketing Cloud took about a quarter of a second in our test, reading it from the copy about a tenth of that.
 
-- A journey that was published or stopped in the last 15 minutes can be missing from the list, or still be in it.
-- A journey whose entry source or email activities were changed in the last 15 minutes can still show the old ones.
-- **Reload journey list** reads the list from Marketing Cloud right away. Every journey you open after that is read fresh too, until you close the page.
+The tool tells you how old the journey data on screen is. Under the form you read, for example, "338 running journeys. List read 3 hours ago, kept for up to 24 hours." When you pick a journey, its details carry the same kind of line.
+
+- A journey that was published or stopped in the last 24 hours can be missing from the list, or still be in it.
+- A journey whose entry source or activities were changed in the last 24 hours can still show the old ones.
+- **Refresh journey data** reads the list from Marketing Cloud right away. Every journey you open or search after that is read fresh too.
 - Who entered, the entry rows and the failed sends are always current. They are never kept.
 
-The 15 minutes are one setting, `cacheMinutes`, in the config.
+The 24 hours are one setting, `cacheMinutes`, in the config.
 
 #### Links you can share
 
@@ -249,7 +251,9 @@ You do not need this chapter to use the tool. It is for those who want to change
 - **Small units of work.** A CloudPage request has to finish within about 30 seconds. So each request does one thing: one page of journeys, one journey, one batch of rows, one slice of history. The loops run in the browser.
 - **Data access.** Data extension rows are read with WSProxy (`DataExtensionObject`). Journeys, event definitions and journey history are read over REST.
 - **History in windows that fit.** Thirty days of history of a busy journey do not fit into one request. The browser reads the newest day first and then sizes each further request by the rows it has seen. When Marketing Cloud answers with HTTP 429 (too many requests), the tool waits as long as the answer says and tries again.
-- **Journeys are kept for 15 minutes** in the cache data extension, shared by all users of the tool. Contacts, entry rows and journey history are never cached.
+- **Journeys are kept for 24 hours** in the cache data extension, shared by all users of the tool: the journey list and, per journey, its type, kinds of message, entry source, data extension with its fields, email activities and version ids. Contacts, entry rows and journey history are never cached.
+- **A stopped search really stops.** Every request carries an abort signal of the browser, so "Cancel" ends the open requests at once.
+- **Lost requests are sent again.** A request that gets no answer within 25 seconds, or whose connection fails, is repeated up to two times. One that ran longer hit the limit of a CloudPage request, and repeating it would only wait again.
 - **Only the first batch of a large data extension.** A read returns up to 2,500 rows. In our tests Marketing Cloud refused to continue such a read in a second page request, so rows beyond the first batch are fetched by contact key instead, for the contacts found in the journey history.
 - **Login.** The page sends a visitor without a session to `/v2/authorize`, exchanges the returned code at `/v2/token` and reads the user name from `/v2/userinfo` (OAuth authorization code flow). The token request carries the MID as `account_id`, which the [token documentation](https://developer.salesforce.com/docs/marketing/marketing-cloud/guide/access-token-app.html) describes as the way to pick the business unit. After the login the tool checks that the token really belongs to that MID.
 - **Session.** The access token never reaches the browser. It is stored in a data extension row. The browser only gets a session cookie (`jt_sid`, valid for eight hours at most) and a CSRF token that every request must send back. The tool renews its access token every 20 minutes; when Marketing Cloud refuses that, it sends the user to the login again.

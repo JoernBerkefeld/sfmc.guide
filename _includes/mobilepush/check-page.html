@@ -475,13 +475,25 @@
     function renderPage(content) {
         return (
             '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow">' +
-            '<meta name="viewport" content="width=device-width, initial-scale=1"><title>MobilePush registration check</title>' +
-            '<style>body{font-family:sans-serif;margin:2rem;max-width:90rem}table{border-collapse:collapse;margin:1rem 0}th,td{border:1px solid #ccc;padding:.3rem .5rem;text-align:left;font-size:.85rem}' +
-            '.note{padding:.6rem .8rem;border-left:4px solid #888;background:#f4f4f4;max-width:60rem}p,td,th,li,label{white-space:normal;overflow-wrap:anywhere}.ok{border-color:#2e844a}.warn{border-color:#dd7a01}.error{border-color:#ba0517}.small{font-size:.8rem;color:#555}input{padding:.3rem}</style></head>' +
-            '<body><h1>MobilePush registration check</h1>' +
+            '<meta name="viewport" content="width=device-width, initial-scale=1"><title>SFMC Tools: MobilePush registration check | sfmc.guide</title>' +
+            /*
+             * the icon of sfmc.guide, written into the page so that nothing is loaded from another server
+             */
+            '<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MDAgNTAwIiByb2xlPSJpbWciIGFyaWEtbGFiZWw9InNmbWMuZ3VpZGUiPg0KICA8ZyB0cmFuc2Zvcm09InNjYWxlKDcuODEyNSkgdHJhbnNsYXRlKDEgMikiPg0KICAgIDxjaXJjbGUgZmlsbD0iI0ZGRkZGRiIgY3g9IjMxIiBjeT0iMzAiIHI9IjMyIi8+DQogICAgPHBhdGggZmlsbD0iI0REN0EwMSIgZD0iTTU5LjQsNTEuNmwtOS44LTkuOEM1MS44LDM4LjQsNTMsMzQuMyw1MywzMGMwLTEyLjEtOS44LTIyLTIyLTIyUzksMTcuOSw5LDMwczkuOSwyMiwyMiwyMiBjMy44LDAsNy40LTEsMTAuNS0yLjdsMTAuMSwxMC4xQzUyLDU5LjgsNTIuNSw2MCw1Myw2MHMxLTAuMiwxLjQtMC42bDUtNWwwLDBDNjAuMiw1My42LDYwLjIsNTIuNCw1OS40LDUxLjZ6Ii8+DQogICAgPGNpcmNsZSBmaWxsPSIjRkZGRkZGIiBjeD0iMzEiIGN5PSIzMCIgcj0iMTciLz4NCiAgICA8cGF0aCBmaWxsPSIjRkZGRkZGIiBkPSJNNDcuMSw0NWMtMC4zLDAuNC0wLjcsMC43LTEsMWMwLDAtMC4xLDAuMS0wLjEsMC4xYy0wLjQsMC4zLTAuNywwLjctMS4xLDFsMCwwbDguMSw4LjFsMi4yLTIuMkw0Ny4xLDQ1IEM0Ny4xLDQ1LDQ3LjEsNDUsNDcuMSw0NXoiLz4NCiAgPC9nPg0KICA8ZyB0cmFuc2Zvcm09InRyYW5zbGF0ZSgyNDIuMTkgMjM0LjM4KSBzY2FsZSgxLjEpIHRyYW5zbGF0ZSgtMjQyIC0yMzUpIj4NCiAgICA8cG9seWdvbiBwb2ludHM9IjI1MCwyNSAyNTAsMjUwIDIxMCwyMTAiIGZpbGw9IiMyNTYzRUIiLz4NCiAgICA8cG9seWdvbiBwb2ludHM9IjI1MCwyNSAyOTAsMjEwIDI1MCwyNTAiIGZpbGw9IiMwRjE3MkEiLz4NCiAgICA8cG9seWdvbiBwb2ludHM9IjI1MCw0NzUgMjEwLDI5MCAyNTAsMjUwIiBmaWxsPSIjMEYxNzJBIi8+DQogICAgPHBvbHlnb24gcG9pbnRzPSIyNTAsNDc1IDI1MCwyNTAgMjkwLDI5MCIgZmlsbD0iIzI1NjNFQiIvPg0KICAgIDxwb2x5Z29uIHBvaW50cz0iNDc1LDI1MCAyOTAsMjEwIDI1MCwyNTAiIGZpbGw9IiMyNTYzRUIiLz4NCiAgICA8cG9seWdvbiBwb2ludHM9IjQ3NSwyNTAgMjUwLDI1MCAyOTAsMjkwIiBmaWxsPSIjMEYxNzJBIi8+DQogICAgPHBvbHlnb24gcG9pbnRzPSIyNSwyNTAgMjEwLDIxMCAyNTAsMjUwIiBmaWxsPSIjMEYxNzJBIi8+DQogICAgPHBvbHlnb24gcG9pbnRzPSIyNSwyNTAgMjUwLDI1MCAyMTAsMjkwIiBmaWxsPSIjMjU2M0VCIi8+DQogICAgPHBvbHlnb24gcG9pbnRzPSIzNzAsMTMwIDI1MCwyNTAgMjg1LDE4MCIgZmlsbD0iIzNCODJGNiIvPg0KICAgIDxwb2x5Z29uIHBvaW50cz0iMzcwLDEzMCAzMjAsMjE1IDI1MCwyNTAiIGZpbGw9IiMxRTNBOEEiLz4NCiAgICA8cG9seWdvbiBwb2ludHM9IjM3MCwzNzAgMjUwLDI1MCAzMjAsMjg1IiBmaWxsPSIjMUUzQThBIi8+DQogICAgPHBvbHlnb24gcG9pbnRzPSIzNzAsMzcwIDI4NSwzMjAgMjUwLDI1MCIgZmlsbD0iIzBGMTcyQSIvPg0KICAgIDxwb2x5Z29uIHBvaW50cz0iMTMwLDM3MCAyNTAsMjUwIDIxNSwzMjAiIGZpbGw9IiMxRTNBOEEiLz4NCiAgICA8cG9seWdvbiBwb2ludHM9IjEzMCwzNzAgMTgwLDI4NSAyNTAsMjUwIiBmaWxsPSIjM0I4MkY2Ii8+DQogICAgPHBvbHlnb24gcG9pbnRzPSIxMzAsMTMwIDI1MCwyNTAgMTgwLDIxNSIgZmlsbD0iIzNCODJGNiIvPg0KICAgIDxwb2x5Z29uIHBvaW50cz0iMTMwLDEzMCAyMTUsMTgwIDI1MCwyNTAiIGZpbGw9IiMxRTNBOEEiLz4NCiAgICA8cG9seWdvbiBwb2ludHM9IjM5NSwxMDUgMjUwLDI1MCAyMjIsMjIyIiBmaWxsPSIjRkI5MjNDIi8+DQogICAgPHBvbHlnb24gcG9pbnRzPSIzOTUsMTA1IDI3OCwyNzggMjUwLDI1MCIgZmlsbD0iI0VBNTgwQyIvPg0KICAgIDxwb2x5Z29uIHBvaW50cz0iMTA1LDM5NSAyNTAsMjUwIDI3OCwyNzgiIGZpbGw9IiNFQTU4MEMiLz4NCiAgICA8cG9seWdvbiBwb2ludHM9IjEwNSwzOTUgMjIyLDIyMiAyNTAsMjUwIiBmaWxsPSIjQzI0MTBDIi8+DQogICAgPGNpcmNsZSBjeD0iMjUwIiBjeT0iMjUwIiByPSIxNiIgZmlsbD0iI0ZGRkZGRiIgc3Ryb2tlPSIjMEYxNzJBIiBzdHJva2Utd2lkdGg9IjQiLz4NCiAgPC9nPg0KPC9zdmc+DQo=">' +
+            '<style>:root{--ink:#16325c;--muted:#54698d;--line:#d8dde6;--bg:#f4f6f9;--accent:#0070d2;--warn:#c23934}*{box-sizing:border-box}' +
+            'body{margin:0;font:14px/1.45 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}' +
+            'header{padding:14px 20px;background:#fff;border-bottom:1px solid var(--line)}header h1{margin:0;font-size:18px}main{padding:20px}h2{font-size:16px;margin:20px 0 8px}' +
+            'form{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;padding:16px;margin:0 0 12px;background:#fff;border:1px solid var(--line);border-radius:4px}' +
+            'label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}input,select{font:inherit;padding:7px 8px;border:1px solid var(--line);border-radius:4px;min-width:220px;background:#fff;color:var(--ink)}' +
+            'button{font:inherit;padding:8px 16px;border-radius:4px;cursor:pointer;border:1px solid var(--accent);background:var(--accent);color:#fff}' +
+            'table{border-collapse:collapse;width:100%;margin:12px 0;background:#fff;border:1px solid var(--line)}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);font-size:13px}' +
+            'th{background:#fafaf9;font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted)}' +
+            '.note{margin:12px 0;padding:10px 12px;max-width:60rem;background:#fff;border-left:3px solid var(--accent);color:var(--muted)}p,td,th,li,label{white-space:normal;overflow-wrap:anywhere}' +
+            '.ok{border-left-color:#2e844a}.warn{border-left-color:#dd7a01}.error{border-left-color:var(--warn)}.small{font-size:12px;color:var(--muted)}</style></head>' +
+            '<body><header><h1>MobilePush registration check</h1></header><main>' +
             content +
             renderLinkScript() +
-            '</body></html>'
+            '</main></body></html>'
         );
     }
 

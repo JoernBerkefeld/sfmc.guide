@@ -13,6 +13,11 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 
+/** The icon of sfmc.guide as the tool pages carry it: written into the page, not loaded. */
+const SITE_ICON =
+  'data:image/svg+xml;base64,' +
+  fs.readFileSync(path.join(ROOT, 'assets/favicon.svg')).toString('base64');
+
 const PAGES = [
   {
     slug: 'journey-contacts',
@@ -60,7 +65,8 @@ test('journey tools: pages have their permalink and are linked from nav and hub'
 
 test('journey tools: embedded code is shielded from Liquid and holds no secrets', () => {
   for (const file of CODE_FILES) {
-    const code = read(`_includes/journey-tools/${file}`);
+    // the site icon is a long text by design; everything else is checked for secrets
+    const code = read(`_includes/journey-tools/${file}`).replaceAll(SITE_ICON, '');
     assert.ok(code.startsWith('{% raw %}'), `${file}: starts with raw`);
     assert.ok(code.trimEnd().endsWith('{% endraw %}'), `${file}: ends with endraw`);
     assert.equal(code.split('{% endraw %}').length, 2, `${file}: exactly one endraw`);
@@ -237,4 +243,30 @@ test('journey tools: the mcdev package holds everything but the CloudPage, and n
   const setup = read('_includes/journey-tools/setup.md');
   assert.ok(setup.includes(`/${DOWNLOADS}/${MCDEV_ZIP}`), 'the package is linked in the setup');
   assert.ok(setup.includes('### The mcdev package'), 'the package has its own chapter');
+});
+
+test('tool pages: title names sfmc.guide and the site icon is written into the page', () => {
+  const icon = SITE_ICON;
+  const titles = {
+    'code-samples/journey-tools/journey-lookup.html': 'SFMC Tools: Journey lookup | sfmc.guide',
+    'code-samples/journey-tools/failed-sends.html': 'SFMC Tools: Failed journey sends | sfmc.guide',
+    'code-samples/mobilepush/mobilepush-check-page.html':
+      'SFMC Tools: MobilePush registration check | sfmc.guide',
+  };
+  for (const [file, title] of Object.entries(titles)) {
+    assert.ok(read(file).includes(`<title>${title}</title>`), `${file}: title`);
+  }
+  // both journey tools take their head from the shared client block
+  for (const file of [
+    'code-samples/journey-tools/client.html',
+    'code-samples/mobilepush/mobilepush-check-page.html',
+  ]) {
+    const code = read(file);
+    assert.ok(code.includes(`href="${icon}"`), `${file}: icon matches assets/favicon.svg`);
+    assert.doesNotMatch(
+      code,
+      /rel="icon"[^>]*href="https?:/,
+      `${file}: icon is not loaded from a server`,
+    );
+  }
 });

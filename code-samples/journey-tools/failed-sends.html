@@ -10,7 +10,7 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex, nofollow" />
-        <title>Failed journey sends</title>
+        <title>SFMC Tools: Failed journey sends | sfmc.guide</title>
         %%= ContentBlockByKey('JourneyTools_Client') =%%
     </head>
     <body>
@@ -27,6 +27,9 @@
         ]%%
         <main>
             <form class="jt-form" id="form">
+                <label
+                    >Find journey <input id="journeyFind" type="search" placeholder="part of the name or key"
+                /></label>
                 <label
                     >Running journey
                     <select id="journeySelect" required></select
@@ -45,9 +48,9 @@
                     class="jt-plain"
                     type="button"
                     id="reloadJourneys"
-                    title="Journeys are kept for up to 15 minutes to save requests. This reads the latest list from Marketing Cloud, and every journey you open afterwards is read fresh too."
+                    title="The journey list and the setup of each journey (entry source, data extension, fields) are kept for up to 24 hours to save time and requests. This reads the list fresh from Marketing Cloud, and every journey you open or search afterwards is read fresh too."
                 >
-                    Reload journey list
+                    Refresh journey data
                 </button>
                 <button class="jt-plain" type="button" id="exportRows" hidden>
                     Download entry rows for resend (CSV)
@@ -597,6 +600,9 @@
                 }
 
                 $('journeySelect').addEventListener('change', JT.guard(statusElement, loadJourney));
+                $('journeyFind').addEventListener('input', function () {
+                    JT.filterJourneys($('journeySelect'), $('journeyFind').value);
+                });
                 $('reloadJourneys').addEventListener(
                     'click',
                     JT.guard(statusElement, async function () {

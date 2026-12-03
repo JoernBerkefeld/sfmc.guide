@@ -20,7 +20,7 @@ This is the tool at the end of the page: failed and skipped sends with their rea
 
 ![The tool with a journey, all email activities and three weeks selected: four failed sends with the reason "invalid syntax" and seven skipped sends with the send type "Not sent", their number of attempts and reasons such as Held and Unsubscribed, each with subscriber key and email activity, and two download buttons above](/assets/images/code-samples/journey-failed-sends.png)
 
-{% include callout.html type="note" title="What was tested" content="Everything on this page was checked live on 1 and 2 December 2026, on two business units: the API calls, the Journey Builder screens, an Extract Not Sent automation with its data extension, and the SQL query. The few statements we could not check say so. The screenshots on this page show a test business unit with made-up contacts." %}
+{% include callout.html type="note" title="What was tested" content="Everything on this page was checked live between 1 and 3 December 2026, on two business units: the API calls, the Journey Builder screens, an Extract Not Sent automation with its data extension, and the SQL query. The few statements we could not check say so. The screenshots on this page show a test business unit with made-up contacts." %}
 
 ## The short answer
 
@@ -34,7 +34,8 @@ This is the tool at the end of the page: failed and skipped sends with their rea
 | Entry-source data extension | The rows to send again | Does not know who failed. |
 | Data views with a SQL query | Contacts in the entry data extension without a send | No reason. Runs in Automation Studio only. |
 | [SQL over Not Sent data and entry rows](#combined-entry-rows-with-the-reason) | Skipped sends of one journey with reason and entry rows | Needs the Extract Not Sent automation. In our runs the newest day was missing. |
-| [CloudPage tool](#the-complete-solution-a-cloudpage-tool) | Failed and skipped sends with entry rows | Hard errors of the last 30 days. The reason of a skipped send needs the Extract Not Sent automation. |
+| [SQL over the SMS data view](#failed-sms-sends-with-a-sql-query) | Failed SMS sends of a journey, with reason | SMS only. Runs in Automation Studio only. Nothing comparable for push. |
+| [CloudPage tool](#the-complete-solution-a-cloudpage-tool) | Failed and skipped email sends with entry rows | Hard errors of the last 30 days. The reason of a skipped send needs the Extract Not Sent automation. |
 
 ## Failed is not the same as not sent
 
@@ -301,6 +302,52 @@ Limits:
 - It is as current as the extract: in our runs the newest day was missing.
 - It reaches back as far as your Not Sent data extension keeps rows.
 
+## Other kinds of message: SMS, push and the rest
+
+Everything above is about email. For the other message activities of a journey we looked at what Marketing Cloud records, on a business unit with push and SMS traffic.
+
+| Kind | What we found |
+|---|---|
+| SMS | The data view `_SMSMessageTracking` holds failed sends with a reason. See the query below. |
+| Push notification | Journey history lists the activity (`PUSHNOTIFICATIONACTIVITY`), but all 72 rows of 30 days had the status `Complete` and an empty result text. There is no data view of push sends, only `_PushAddress` and `_PushTag` for devices. So a failed push cannot be found this way. |
+| In-app, inbox, LINE, WhatsApp | No traffic on our business units. Not tested. |
+
+A search of journey history for the status `Failed` over all activity types returned email rows only.
+
+### Failed SMS sends with a SQL query
+
+`_SMSMessageTracking` has one row per message. Two columns tie a row to a journey: `JBActivityID` matches `_JourneyActivity.ActivityID`, and `JBDefinitionID` matches `_Journey.VersionID`. The activity type of an SMS in `_JourneyActivity` is `SMSSYNC`.
+
+```sql
+SELECT
+    t.SubscriberKey,
+    t.Mobile,
+    t.ActionDateTime,
+    t.SMSStandardStatusCodeId AS StatusCode,
+    t.Description AS Reason,
+    ja.ActivityName,
+    j.VersionNumber
+FROM _SMSMessageTracking AS t
+INNER JOIN _JourneyActivity AS ja
+    ON ja.ActivityID = t.JBActivityID
+INNER JOIN _Journey AS j
+    ON j.VersionID = ja.VersionID
+WHERE j.JourneyName = 'My journey'
+    AND t.Outbound = 1
+    AND t.Undelivered = 1
+```
+
+What we tested, with query activities that only counted rows:
+
+- Rows with `Outbound = 1` and `Undelivered = 1` carried a status code and a text: 37 rows with 4504 "Unknown Subscriber". Delivered rows had 4000 "Delivered to handset".
+- The join works: all seven SMS rows that came from a journey joined to `_JourneyActivity` and `_Journey`, and `JBDefinitionID` matched the version id in each.
+- **Not** tested as one query: the query above. No SMS sent by a journey had failed on that business unit, so it is the combination of the two results.
+- The data view `_ReconcilableDispositionView`, which has columns for channel, disposition and error, is not available on every account. On ours the query check answered that it "is not a known data extension or system data view".
+
+The column lists of these data views are easy to look up on [dataviews.io](https://dataviews.io/) by Zuzanna Jarczynska.
+
+The tool below covers email only.
+
 ## The complete solution: a CloudPage tool
 
 ![The tool with a journey, all email activities and three weeks selected: four failed sends with the reason "invalid syntax" and seven skipped sends with the send type "Not sent", their number of attempts and reasons such as Held and Unsubscribed, each with subscriber key and email activity, and two download buttons above](/assets/images/code-samples/journey-failed-sends.png)
@@ -328,7 +375,9 @@ Fix the cause before you send again. An invalid address fails a second time. How
 ### What the tool shows, and its limits
 
 - The journey list holds running journeys only (status Published). If several versions of a journey run, it takes the newest running one.
+- **Find journey** in front of the journey list narrows it while you type part of a name or key.
 - The date range is limited to the last 30 days, because journey history ends there. The default is the last seven days.
+- **Cancel** ends a running search at once. The tool then shows nothing: a part of the list would look complete in the resend file. A request that gets no answer is sent again up to two times.
 - **Failed** is what journey history marks as failed, within the last 30 days.
 - **Not sent** comes from `NotSentEvent`, for the triggered sends of the journey's email activities. Every send attempt is a row there, so the tool shows one line per contact and email activity with the number of attempts and the first and last time. These times are exact to the minute.
 - `NotSentEvent` has no reason. Without further setup the reason column says "no reason available: no Not Sent data extension configured". See [Reasons for skipped sends](#reasons-for-skipped-sends) below.
@@ -338,6 +387,7 @@ Fix the cause before you send again. An invalid address fails a second time. How
 - The email activity filter matches by activity name.
 - If a failed contact is no longer in the entry data extension, the tool says how many are missing. Their lines keep the history columns.
 - Journey history does not say which entry row a failed send belongs to. If a contact has several rows in the entry data extension, the resend file holds all of them and the tool tells you. Check these rows before you import the file.
+- For a transactional journey the resend rows come from the data extension that logs its sends. We did not see that part live.
 - A journey without a readable data extension, such as a transactional journey that logs no sends, shows the history part only.
 - The tool only reads. It does not resend anything and changes nothing in Marketing Cloud except its own session rows.
 

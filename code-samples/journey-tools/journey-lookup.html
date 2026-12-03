@@ -10,7 +10,7 @@
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="robots" content="noindex, nofollow" />
-        <title>Journey lookup</title>
+        <title>SFMC Tools: Journey lookup | sfmc.guide</title>
         %%= ContentBlockByKey('JourneyTools_Client') =%%
     </head>
     <body>
@@ -34,6 +34,9 @@
             <section id="panelJourney">
                 <form class="jt-form" id="formJourney">
                     <label
+                        >Find journey <input id="journeyFind" type="search" placeholder="part of the name or key"
+                    /></label>
+                    <label
                         >Running journey
                         <select id="journeySelect" required></select
                     ></label>
@@ -45,9 +48,9 @@
                         class="jt-plain"
                         type="button"
                         id="reloadJourneys"
-                        title="Journeys are kept for up to 15 minutes to save requests. This reads the latest list from Marketing Cloud, and every journey you open afterwards is read fresh too."
+                        title="The journey list and the setup of each journey (entry source, data extension, fields) are kept for up to 24 hours to save time and requests. This reads the list fresh from Marketing Cloud, and every journey you open or search afterwards is read fresh too."
                     >
-                        Reload journey list
+                        Refresh journey data
                     </button>
                     <button class="jt-plain jt-stop" type="button" hidden>Stop loading</button>
                     <button class="jt-plain" type="button" id="exportJourney" hidden>Download CSV</button>
@@ -68,6 +71,22 @@
                     <button class="jt-go" type="submit">Find journeys</button>
                     <button class="jt-plain jt-stop" type="button" hidden>Cancel</button>
                     <button class="jt-plain" type="button" id="exportContact" hidden>Download CSV</button>
+                    <button
+                        class="jt-plain"
+                        type="button"
+                        id="reloadContact"
+                        title="The journey list and the setup of each journey (entry source, data extension, fields) are kept for up to 24 hours to save time and requests. This reads the list fresh from Marketing Cloud, and every journey you open or search afterwards is read fresh too."
+                    >
+                        Refresh journey data
+                    </button>
+                    <div class="jt-break"></div>
+                    <fieldset class="jt-checks" id="typeFilter">
+                        <legend>Show journey type</legend>
+                        <label><input type="radio" name="typeFilter" value="" checked />All types</label>
+                    </fieldset>
+                    <fieldset class="jt-checks" id="messageFilter">
+                        <legend>Show journeys that send (any of the ticked)</legend>
+                    </fieldset>
                 </form>
             </section>
 
@@ -92,6 +111,22 @@
                  */
                 const PAGE_SIZE = 50;
                 /**
+                 * Journeys in one request of the contact search. The server works on them one after the
+                 * other and hands back what does not fit into its time budget, so this is an upper limit.
+                 */
+                const SEARCH_BATCH = 10;
+                /**
+                 * Requests of the contact search that run at the same time. Measured on an account with
+                 * about 300 journeys: one search in a data extension takes about a tenth of a second,
+                 * so one request after the other needs most of a minute; four at a time a quarter of that.
+                 */
+                const SEARCH_PARALLEL = 4;
+                /**
+                 * How often in a row the contact search waits when Marketing Cloud asks for fewer
+                 * requests and no journey got done in between.
+                 */
+                const LIMIT_WAITS = 5;
+                /**
                  * Finds an element of this page by its id.
                  * @param {string} id The id of the element.
                  * @returns {HTMLElement} The element.
@@ -102,10 +137,6 @@
                  */
                 const statusElement = $('status');
                 /**
-                 * Journey details already read, by journey key (without version ids).
-                 */
-                let details = {};
-                /**
                  * The running journeys of the select box.
                  */
                 let journeys = [];
@@ -113,6 +144,11 @@
                  * What is on screen: all rows, the columns, the page number, the filter text and the
                  * history read that may still run.
                  */
+                /**
+                 * True after "Refresh journey data" until the contact search went through all journeys
+                 * once: that pass reads every journey fresh and so renews the server's cache.
+                 */
+                let isSearchFresh = false;
                 let view = { rows: [], columns: [], page: 0, filter: '', history: undefined };
 
                 /**
@@ -139,6 +175,15 @@
                  * @returns {Array<object>} The matching rows, or all rows when no filter is set.
                  */
                 function filteredRows() {
+                    const wanted = view.messages;
+                    if (wanted || view.type) {
+                        // the contact tab: by journey type and by kind of message
+                        return view.rows.filter(
+                            (row) =>
+                                (!view.type || row.typeCode === view.type) &&
+                                (!wanted || wanted.some((code) => (row.messageCodes || []).includes(code)))
+                        );
+                    }
                     if (!view.filter) {
                         return view.rows;
                     }
@@ -180,6 +225,70 @@
                 }
 
                 /**
+                 * Writes how many journey entries were found for the contact, and how many of them the
+                 * filters show.
+                 * @returns {void}
+                 */
+                function contactStatus() {
+                    const all = view.rows.length;
+                    const isFiltered = view.type || view.messages;
+                    JT.status(
+                        statusElement,
+                        isFiltered
+                            ? filteredRows().length +
+                                  ' of ' +
+                                  all +
+                                  ' journey entries shown for "' +
+                                  view.term +
+                                  '" (filtered).'
+                            : all + ' journey entries found for "' + view.term + '".'
+                    );
+                }
+
+                /**
+                 * Gives the journey type that is picked in the filter of the contact tab.
+                 * @returns {string} The type as a journey names it, or an empty text for all types.
+                 */
+                function pickedType() {
+                    const picked = document.querySelector('#typeFilter input:checked');
+                    return picked ? picked.value : '';
+                }
+
+                /**
+                 * Lists the kinds of message that are ticked in the filter of the contact tab.
+                 * @returns {Array<string>} Their activity types.
+                 */
+                function tickedMessages() {
+                    return [...document.querySelectorAll('#messageFilter input:checked')].map((box) => box.value);
+                }
+
+                /**
+                 * Gives the kinds of message the result is limited to.
+                 * @returns {Array<string>|undefined} The ticked activity types, or undefined while all
+                 *     kinds are ticked: then every journey is shown, also one that sends nothing.
+                 */
+                function wantedMessages() {
+                    const ticked = tickedMessages();
+                    return ticked.length === JT.MESSAGE_TYPES.length ? undefined : ticked;
+                }
+
+                /**
+                 * Puts the search and the filters of the contact tab into the URL, so the link can be shared.
+                 * @returns {void}
+                 */
+                function linkContact() {
+                    const by = $('contactBy').value;
+                    JT.writeState({
+                        view: 'contact',
+                        q: $('contactTerm').value.trim(),
+                        by: by === 'auto' ? '' : by,
+                        type: pickedType(),
+                        // nothing in the link while all kinds are ticked, which is how the page opens
+                        msg: wantedMessages() ? tickedMessages().join(',') || 'none' : ''
+                    });
+                }
+
+                /**
                  * Clears the result and hides the table, the pager and the download buttons.
                  * @returns {void}
                  */
@@ -190,6 +299,8 @@
                         columns: [],
                         page: 0,
                         filter: $('panelJourney').hidden ? '' : $('rowFilter').value.trim(),
+                        type: $('panelJourney').hidden ? pickedType() : '',
+                        messages: $('panelJourney').hidden ? wantedMessages() : undefined,
                         history: undefined
                     };
                     $('result').hidden = true;
@@ -601,7 +712,7 @@
                     }
                     const term = $('contactTerm').value.trim();
                     let by = $('contactBy').value;
-                    JT.writeState({ view: 'contact', q: term, by: by === 'auto' ? '' : by });
+                    linkContact();
                     if (by === 'auto') {
                         by = term.indexOf('@') > 0 ? 'email' : 'key';
                     }
@@ -612,53 +723,158 @@
                     const noField = [];
                     const failed = [];
                     let done = 0;
-                    JT.status(statusElement, 'Searching ' + journeys.length + ' journeys ...');
-                    await JT.pool(journeys, 3, async (journey) => {
-                        if (JT.isStopped()) {
-                            return;
-                        }
+                    // The search runs by contact key: the entry data extension of every journey has a
+                    // subscriber key field, but not every one has an email address (push journeys).
+                    // So an email address is first turned into the contact keys Marketing Cloud knows for it.
+                    let known = by === 'key' ? [term] : [];
+                    let keyNote = '';
+                    if (by === 'email') {
+                        JT.status(statusElement, 'Reading the contact keys of this email address ...');
                         try {
-                            const detail = (details[journey.key] ||= await JT.call('journey', {
-                                key: journey.key,
-                                version: journey.version
-                            }));
-                            const de = detail.entry && detail.entry.de;
-                            const field = de && (by === 'email' ? de.emailField : de.keyField);
-                            if (!de) {
-                                (noSource[entryProblem(detail)] ||= []).push(journey.name);
-                            } else if (field) {
-                                const result = await JT.call('rows', {
-                                    deKey: de.key,
-                                    sig: de.sig,
-                                    cols: personColumns(de),
-                                    field: field,
-                                    values: [term]
-                                });
-                                for (const raw of result.rows) {
-                                    const row = toPerson(de, raw);
-                                    row.journey = journey.name;
-                                    row.source = 'Entry data extension "' + de.name + '"';
-                                    rows.push(row);
-                                }
-                            } else {
-                                noField.push(journey.name + ' ("' + de.name + '")');
-                            }
+                            const found = await JT.call('contactKeys', { email: term });
+                            known = found.keys;
+                            keyNote =
+                                known.length > 0
+                                    ? 'Searched by the contact keys that Marketing Cloud knows for this email address: ' +
+                                      known.join(', ') +
+                                      '.' +
+                                      (found.more ? ' There may be more keys than these.' : '')
+                                    : 'Marketing Cloud knows no contact with this email address, so only the entry data extensions with an email address field were searched.';
                         } catch (error) {
-                            if (error.stopped) {
-                                return;
-                            }
-                            if (error.fatal) {
+                            if (error.stopped || error.fatal) {
                                 throw error;
                             }
-                            failed.push(journey.name + ' (' + error.message + ')');
+                            keyNote =
+                                'The contact keys of this email address could not be read (' +
+                                error.message +
+                                '), so only the entry data extensions with an email address field were searched.';
                         }
+                    }
+                    JT.status(statusElement, 'Searching ' + journeys.length + ' journeys ...');
+                    // type and kinds of message of every journey that was looked at, by journey name:
+                    // rows that come from the journey history only carry the name
+                    const kinds = {};
+                    // where the time went and how old the journey setups are (numbers of the server)
+                    const work = { cached: 0, read: 0, oldestSeconds: 0, setupMs: 0, searchMs: 0 };
+                    /**
+                     * Takes over what the server found for one journey.
+                     * @param {object} journey The journey of the list.
+                     * @param {object} item Its answer: detail, field and rows, or error.
+                     * @returns {void}
+                     */
+                    function take(journey, item) {
                         done++;
-                        JT.status(
-                            statusElement,
-                            'Searched ' + done + ' of ' + journeys.length + ' journeys, ' + rows.length + ' matches ...'
-                        );
-                    });
-                    const keys = by === 'key' ? [term] : [];
+                        if (item.error) {
+                            failed.push(journey.name + ' (' + item.error + ')');
+                            return;
+                        }
+                        const detail = item.detail;
+                        kinds[journey.name] = { type: detail.type || journey.type, messages: detail.messages || [] };
+                        const de = detail.entry && detail.entry.de;
+                        if (!de) {
+                            (noSource[entryProblem(detail)] ||= []).push(journey.name);
+                        } else if (item.field) {
+                            for (const raw of item.rows) {
+                                const row = toPerson(de, raw);
+                                row.journey = journey.name;
+                                row.source = 'Entry data extension "' + de.name + '"';
+                                rows.push(row);
+                            }
+                        } else {
+                            noField.push(journey.name + ' ("' + de.name + '")');
+                        }
+                    }
+                    // the wait that Marketing Cloud asked for; all groups share it
+                    let limitPause = Promise.resolve();
+                    /**
+                     * Searches a group of journeys in one request. The server hands back what it did
+                     * not get to; that rest is sent again. When Marketing Cloud asks for fewer
+                     * requests, the search waits first. A group that gets no answer is searched
+                     * again journey by journey, so one slow journey does not take the others with it.
+                     * @param {Array<object>} group Journeys of the list.
+                     * @returns {Promise<void>} Resolves when every journey of the group is done or failed.
+                     */
+                    async function searchGroup(group) {
+                        let rest = group;
+                        let waits = 0;
+                        while (rest.length > 0 && !JT.isStopped()) {
+                            // when Marketing Cloud asked for fewer requests, all groups wait here
+                            await limitPause;
+                            let answer;
+                            try {
+                                answer = await JT.call('contactSearch', {
+                                    journeys: rest.map((journey) => ({ key: journey.key, version: journey.version })),
+                                    by: by,
+                                    term: term,
+                                    keys: known,
+                                    fresh: isSearchFresh
+                                });
+                            } catch (error) {
+                                if (error.stopped) {
+                                    return;
+                                }
+                                if (error.fatal) {
+                                    throw error;
+                                }
+                                if (rest.length === 1) {
+                                    take(rest[0], { error: error.message });
+                                    return;
+                                }
+                                for (const journey of rest) {
+                                    await searchGroup([journey]);
+                                }
+                                return;
+                            }
+                            for (const [index, item] of answer.items.entries()) {
+                                take(rest[index], item);
+                            }
+                            rest = rest.slice(answer.done);
+                            work.cached += answer.cached || 0;
+                            work.read += answer.read || 0;
+                            work.oldestSeconds = Math.max(work.oldestSeconds, answer.oldestSeconds || 0);
+                            work.setupMs += answer.setupMs || 0;
+                            work.searchMs += answer.searchMs || 0;
+                            JT.status(
+                                statusElement,
+                                'Searched ' +
+                                    done +
+                                    ' of ' +
+                                    journeys.length +
+                                    ' journeys, ' +
+                                    rows.length +
+                                    ' matches ...'
+                            );
+                            if (answer.limited && rest.length > 0) {
+                                waits = answer.done > 0 ? 1 : waits + 1;
+                                if (waits > LIMIT_WAITS) {
+                                    for (const journey of rest) {
+                                        take(journey, {
+                                            error: 'Marketing Cloud asked for fewer requests, again and again'
+                                        });
+                                    }
+                                    return;
+                                }
+                                const seconds = answer.retryAfter || 3 * waits;
+                                JT.status(
+                                    statusElement,
+                                    'Marketing Cloud asks for fewer requests. Waiting ' +
+                                        seconds +
+                                        ' seconds, then the search goes on (' +
+                                        done +
+                                        ' of ' +
+                                        journeys.length +
+                                        ' journeys done) ...'
+                                );
+                                limitPause = JT.pause(seconds * 1000);
+                                await limitPause;
+                            }
+                        }
+                    }
+                    await JT.pool(JT.chunks(journeys, SEARCH_BATCH), SEARCH_PARALLEL, searchGroup);
+                    if (!JT.isStopped()) {
+                        isSearchFresh = false;
+                    }
+                    const keys = [...known];
                     for (const row of rows) {
                         if (row.key && !keys.includes(row.key)) {
                             keys.push(row.key);
@@ -713,8 +929,18 @@
                             }
                         }
                     }
+                    for (const row of rows) {
+                        // a journey that does not run any more is not in the list: its type stays empty
+                        const kind = kinds[row.journey] || {};
+                        row.typeCode = kind.type || '';
+                        row.messageCodes = kind.messages;
+                        row.type = JT.typeName(row.typeCode);
+                        row.messages = JT.messageNames(row.messageCodes);
+                    }
                     view.columns = [
                         { key: 'journey', label: 'Journey' },
+                        { key: 'type', label: 'Type', cell: (row) => JT.typeIcon(row.typeCode) },
+                        { key: 'messages', label: 'Messages', cell: (row) => JT.messageIcons(row.messageCodes) },
                         { key: 'source', label: 'Found in' },
                         { key: 'key', label: 'Subscriber key' },
                         { key: 'email', label: 'Email' },
@@ -724,6 +950,26 @@
                     ];
                     view.rows = rows;
                     const notes = [];
+                    if (keyNote) {
+                        notes.push(keyNote);
+                    }
+                    if (work.cached + work.read > 0) {
+                        notes.push(
+                            'Journey setups (entry source, data extension, fields): ' +
+                                work.cached +
+                                ' from the cache' +
+                                (work.cached > 0
+                                    ? ' (the oldest read ' + JT.span(Math.floor(work.oldestSeconds / 60)) + ' ago)'
+                                    : '') +
+                                ', ' +
+                                work.read +
+                                ' read from Marketing Cloud now. "Refresh journey data" reads all of them fresh on the next search. Time on the server: ' +
+                                Math.round(work.setupMs / 1000) +
+                                ' s for the setups, ' +
+                                Math.round(work.searchMs / 1000) +
+                                ' s for the searches in the data extensions.'
+                        );
+                    }
                     if (JT.isStopped()) {
                         notes.push(
                             'Cancelled: ' +
@@ -739,7 +985,7 @@
                     if (noField.length > 0) {
                         notes.push(
                             'Not searched, the entry data extension has no ' +
-                                (by === 'email' ? 'email address' : 'subscriber key') +
+                                (known.length > 0 ? 'subscriber key' : 'email address') +
                                 ' field (' +
                                 noField.length +
                                 '): ' +
@@ -753,12 +999,13 @@
                         notes.push(
                             'These journeys are still listed as "Journey history only" when the contact was in them in the last ' +
                                 HISTORY_DAYS +
-                                ' days. That needs the subscriber key: from a match in another journey, or search by subscriber key.'
+                                ' days.'
                         );
                     }
                     // one paragraph per list
                     note(notes.join('\n\n'));
-                    JT.status(statusElement, rows.length + ' journey entries found for "' + term + '".');
+                    view.term = term;
+                    contactStatus();
                     $('exportContact').hidden = rows.length === 0;
                     render();
                 }
@@ -791,6 +1038,14 @@
                         $('contactTerm').value = state.q || '';
                         if (state.by === 'email' || state.by === 'key') {
                             $('contactBy').value = state.by;
+                        }
+                        for (const radio of document.querySelectorAll('#typeFilter input')) {
+                            radio.checked = radio.value === (state.type || '');
+                        }
+                        const ticked = new Set((state.msg || '').split(','));
+                        for (const box of document.querySelectorAll('#messageFilter input')) {
+                            // a link without this part means all kinds
+                            box.checked = !state.msg || ticked.has(box.value);
                         }
                         if (state.q) {
                             $('formContact').requestSubmit();
@@ -835,13 +1090,53 @@
                 $('formContact').addEventListener('submit', JT.guard(statusElement, runContact, true));
                 $('exportJourney').addEventListener('click', JT.guard(statusElement, exportView));
                 $('exportContact').addEventListener('click', JT.guard(statusElement, exportView));
-                $('reloadJourneys').addEventListener(
-                    'click',
-                    JT.guard(statusElement, async () => {
-                        details = {};
-                        journeys = await JT.fillJourneys($('journeySelect'), statusElement, true);
-                    })
-                );
+                // the same button on both tabs
+                for (const id of ['reloadJourneys', 'reloadContact']) {
+                    $(id).addEventListener(
+                        'click',
+                        JT.guard(statusElement, async () => {
+                            journeys = await JT.fillJourneys($('journeySelect'), statusElement, true);
+                            isSearchFresh = true;
+                        })
+                    );
+                }
+                for (const kind of JT.JOURNEY_TYPES) {
+                    const label = document.createElement('label');
+                    const radio = document.createElement('input');
+                    radio.type = 'radio';
+                    radio.name = 'typeFilter';
+                    radio.value = kind.code;
+                    label.append(radio, JT.icon(kind, kind.name), kind.name);
+                    $('typeFilter').append(label);
+                }
+                for (const kind of JT.MESSAGE_TYPES) {
+                    const label = document.createElement('label');
+                    const box = document.createElement('input');
+                    box.type = 'checkbox';
+                    box.checked = true;
+                    box.value = kind.code;
+                    label.append(box, JT.icon(kind, kind.name), kind.name);
+                    $('messageFilter').append(label);
+                }
+                /**
+                 * Applies the two filters of the contact tab to the result that is on screen.
+                 * @returns {void}
+                 */
+                function applyContactFilters() {
+                    view.type = pickedType();
+                    view.messages = wantedMessages();
+                    view.page = 0;
+                    linkContact();
+                    if (view.columns.length > 0) {
+                        contactStatus();
+                        render();
+                    }
+                }
+                $('typeFilter').addEventListener('change', applyContactFilters);
+                $('messageFilter').addEventListener('change', applyContactFilters);
+                $('journeyFind').addEventListener('input', () => {
+                    JT.filterJourneys($('journeySelect'), $('journeyFind').value);
+                });
                 $('rowFilter').addEventListener('input', () => {
                     view.filter = $('rowFilter').value.trim();
                     view.page = 0;

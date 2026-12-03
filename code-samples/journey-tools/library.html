@@ -26,12 +26,17 @@
         webClientSecret: '__JT_WEB_CLIENT_SECRET__',
         sessionDe: 'JourneyTools_Session',
         sessionHours: 8,
-        /* optional: journeys change rarely, so their list and details are kept here for a while
-           instead of being read over REST on every page load. Without this data extension the
-           tools work the same, just with more REST calls. */
+        /* optional: journeys change rarely, so their list and details are kept here for a day
+           instead of being read over REST on every search. The tools show how old that copy is and
+           have a button to read it fresh. Without this data extension the tools work the same,
+           just slower and with more REST calls. */
         cacheDe: 'JourneyTools_Cache',
-        cacheMinutes: 15,
+        cacheMinutes: 1440,
         maxVersions: 10,
+        /* the most contact keys that are asked for one email address (several contacts can share
+           one address). A community article reports that Marketing Cloud returns at most 5, newest
+           contacts first, whatever is asked; we did not test more than 2. */
+        maxContactKeys: 5,
         /* optional: external key of a data extension that an "Extract Not Sent" automation fills
            (columns SubscriberKey, SendID, EventDate and Reason). It adds the reason to skipped
            sends. Leave it empty when you have no such data extension. */
@@ -783,9 +788,11 @@
         /*
          * "journey2": values cached under the older name "journey" have no send ids
          */
-        var cacheName = 'journey4:' + jtString(p.key) + ':' + Number(p.version) + ':' + (p.withVersions ? 1 : 0);
+        var cacheName = 'journey5:' + jtString(p.key) + ':' + Number(p.version) + ':' + (p.withVersions ? 1 : 0);
         var out = p.fresh ? undefined : jtCacheGet(cacheName);
-        if (!out) {
+        if (out) {
+            out.isCached = true;
+        } else {
             out = jtReadJourney(session, p);
             out.readAt = jtNow();
             jtCacheSet(cacheName, out);
@@ -818,6 +825,55 @@
         return emails;
     }
 
+    /* The activities of a journey that send a message, as the journey names their type:
+       email, in-app message, inbox, LINE, push notification, SMS, WhatsApp and WhatsApp session transfer. */
+    var jtMessageTypes = [
+        'EMAILV2',
+        'INAPPSYNCACTIVITY',
+        'PUSHINBOXACTIVITY',
+        'SENDTOLINESYNC',
+        'PUSHNOTIFICATIONACTIVITY',
+        'SMSSYNC',
+        'WHATSAPPACTIVITY',
+        'WHATSAPPSESSIONTRANSFERACTIVITY'
+    ];
+
+    /**
+     * Lists which kinds of message a journey sends.
+     * @param {object} journey the journey as read over REST, with its activities
+     * @returns {string[]} the activity types of jtMessageTypes that the journey holds, each one once
+     */
+    function jtMessages(journey) {
+        var list = journey.activities ? journey.activities : [];
+        var types = [];
+        var found = [];
+        var index, count;
+        for (index = 0, count = list.length; index < count; index++) {
+            types.push(jtString(list[index].type).toUpperCase());
+        }
+        for (index = 0, count = jtMessageTypes.length; index < count; index++) {
+            if (jtInList(types, jtMessageTypes[index])) {
+                found.push(jtMessageTypes[index]);
+            }
+        }
+        return found;
+    }
+
+    /**
+     * Says if a list holds a value.
+     * @param {string[]} list the list to look in
+     * @param {string} value the value to look for
+     * @returns {boolean} true when the list holds the value
+     */
+    function jtInList(list, value) {
+        for (var index = 0, count = list.length; index < count; index++) {
+            if (list[index] == value) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Finds the data extension that a transactional journey writes its sends to.
      * @param {object} journey the journey as read over REST, with its activities
@@ -838,7 +894,7 @@
     /**
      * Finds the field of the entry data extension that the journey itself uses as email address.
      * A multi-step journey names it in its settings (defaults.email), for example
-     * {{Event.MyEventKey."Contact:Email"}}.
+     * Event.MyEventKey."Contact:Email" inside two pairs of curly braces.
      * @param {object} journey the journey as read over REST
      * @param {string} eventKey key of the event definition of the journey
      * @param {object[]} fields fields of the entry data extension, each with a name
@@ -847,13 +903,17 @@
      */
     function jtDefaultEmailField(journey, eventKey, fields) {
         var list = journey.defaults && journey.defaults.email ? journey.defaults.email : [];
-        var prefix = '{{Event.' + eventKey + '.';
+        /*
+         * the braces are put together here: a guide page must not hold two of them in a row
+         */
+        var prefix = '{' + '{Event.' + eventKey + '.';
+        var suffix = '}' + '}';
         var listIndex, fieldIndex;
         var listCount = list.length;
         var fieldCount = fields.length;
         for (listIndex = 0; listIndex < listCount; listIndex++) {
             var text = jtString(list[listIndex]);
-            if (text.indexOf(prefix) != 0 || text.substring(text.length - 2) != '}}') {
+            if (text.indexOf(prefix) != 0 || text.substring(text.length - 2) != suffix) {
                 continue;
             }
             var named = text.substring(prefix.length, text.length - 2);
@@ -903,7 +963,12 @@
              * every version of a journey has its own triggered sends; a skipped send names only that id
              */
             sends: [],
-            entryType: ''
+            entryType: '',
+            /*
+             * Multistep, Transactional or Quicksend (a single send journey)
+             */
+            type: jtString(journey.definitionType),
+            messages: jtMessages(journey)
         };
         out.emails = jtEmails(journey, out.sends);
         var trigger = journey.triggers && journey.triggers.length > 0 ? journey.triggers[0] : undefined;
@@ -920,6 +985,12 @@
                 'GET',
                 '/interaction/v1/eventDefinitions/key:' + encodeURIComponent(eventKey)
             );
+            if (eventResponse.status == 429) {
+                /*
+                 * asked for fewer requests: fail, so that "no entry source" is not kept in the cache
+                 */
+                throw jtFail('Entry source read', eventResponse);
+            }
             if (eventResponse.status == 200 && eventResponse.data) {
                 out.entry = {
                     eventKey: eventKey,
@@ -968,11 +1039,211 @@
             }
             for (var versionNumber = out.version - 1; versionNumber >= oldest; versionNumber--) {
                 var older = jtRest(session, 'GET', path + '?extras=activities&versionNumber=' + versionNumber);
+                if (older.status == 429) {
+                    throw jtFail('Journey version read', older);
+                }
                 if (older.status == 200 && older.data && older.data.definitionId) {
                     out.versionIds.push(jtString(older.data.definitionId));
                     jtEmails(older.data, out.sends);
                 }
             }
+        }
+        return out;
+    }
+
+    /**
+     * Action "contactKeys": finds the contact keys (subscriber keys) that belong to an email address.
+     * It asks two places: the contact search of Marketing Cloud and the All Subscribers list.
+     * @param {object} session the session of the user
+     * @param {object} p payload from the browser: email
+     * @returns {object} keys (the contact keys, empty when the address is unknown) and more (true
+     *     when the address may have more contact keys than were read)
+     */
+    function jtActionContactKeys(session, p) {
+        var email = jtString(p.email);
+        if (!email) {
+            throw new Error('No email address given.');
+        }
+        var response = jtRest(session, 'POST', '/contacts/v1/addresses/email/search', {
+            ChannelAddressList: [email],
+            MaximumCount: jtConfig.maxContactKeys
+        });
+        if (response.status != 200 || !response.data) {
+            throw jtFail('Contact key search', response);
+        }
+        var keys = [];
+        var entities = response.data.channelAddressResponseEntities ? response.data.channelAddressResponseEntities : [];
+        var entityIndex, detailIndex;
+        var entityCount = entities.length;
+        for (entityIndex = 0; entityIndex < entityCount; entityIndex++) {
+            var details = entities[entityIndex].contactKeyDetails ? entities[entityIndex].contactKeyDetails : [];
+            var detailCount = details.length;
+            for (detailIndex = 0; detailIndex < detailCount; detailIndex++) {
+                /*
+                 * an unknown address comes back with one empty entry
+                 */
+                if (details[detailIndex].contactKey) {
+                    keys.push(jtString(details[detailIndex].contactKey));
+                }
+            }
+        }
+        var hasMore = keys.length >= jtConfig.maxContactKeys;
+        /*
+         * second source: the All Subscribers list. Tested: the contact search can come back empty
+         * for an address that All Subscribers holds.
+         */
+        var subscribers = jtGetProxy().retrieve('Subscriber', ['SubscriberKey'], {
+            Property: 'EmailAddress',
+            SimpleOperator: 'equals',
+            Value: email
+        });
+        var status = subscribers ? jtString(subscribers.Status) : 'no response';
+        if (status != 'OK' && status != 'MoreDataAvailable') {
+            throw new Error('Subscriber search failed: ' + status);
+        }
+        var list = subscribers.Results ? subscribers.Results : [];
+        for (var index = 0, count = list.length; index < count; index++) {
+            var subscriberKey = jtString(list[index].SubscriberKey);
+            if (subscriberKey && !jtInList(keys, subscriberKey)) {
+                keys.push(subscriberKey);
+            }
+        }
+        return { keys: keys, more: hasMore || status == 'MoreDataAvailable' };
+    }
+
+    /* One request searches journeys for a contact for at most this long (ms) and then hands the
+       rest back to the browser. A CloudPage request may run for about 30 seconds. */
+    var jtContactSearchBudget = 12000;
+
+    /**
+     * Gives the short form of a journey that the contact search sends to the browser.
+     * @param {object} detail the journey (see jtReadJourney)
+     * @returns {object} entryType, type, messages and, when the journey has one, entry with
+     *     eventType, eventName and de (name and the names of the key, email and name fields)
+     */
+    function jtLightJourney(detail) {
+        var light = { entryType: detail.entryType, type: detail.type, messages: detail.messages };
+        if (detail.entry) {
+            light.entry = { eventType: detail.entry.eventType, eventName: detail.entry.eventName };
+            if (detail.entry.de) {
+                light.entry.de = {
+                    name: detail.entry.de.name,
+                    keyField: detail.entry.de.keyField,
+                    emailField: detail.entry.de.emailField,
+                    firstNameField: detail.entry.de.firstNameField,
+                    lastNameField: detail.entry.de.lastNameField
+                };
+            }
+        }
+        return light;
+    }
+
+    /**
+     * Lists the fields of a data extension that describe a person, each one once.
+     * @param {object} de data extension details (see jtDeMeta)
+     * @returns {string[]} the names of the key, email, first name and last name fields that exist
+     */
+    function jtPersonFields(de) {
+        var names = [de.keyField, de.emailField, de.firstNameField, de.lastNameField];
+        var out = [];
+        for (var index = 0, count = names.length; index < count; index++) {
+            if (names[index] && !jtInList(out, names[index])) {
+                out.push(names[index]);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Action "contactSearch": looks for one contact in the data extensions of several journeys,
+     * one journey after the other, so that Marketing Cloud gets one request at a time.
+     * It stops early in two cases and says how many journeys are done; the browser sends the
+     * rest again: the time budget is used, or Marketing Cloud asks for fewer requests (status 429).
+     * @param {object} session the session of the user
+     * @param {object} p payload from the browser: journeys (key and version of each), by ("key" or
+     *     "email"), term (what the user typed), keys (the contact keys to search with; empty when
+     *     none is known), fresh (true skips the cache)
+     * @returns {object} items (one per journey that is done, in the order given: detail (see
+     *     jtLightJourney), field (the field that was searched, empty when there is none), rows, or
+     *     error), done (number of journeys done), limited (true after a status 429), retryAfter
+     *     (seconds to wait, 0 when Marketing Cloud named none) and numbers about the cache and the
+     *     time spent (cached, read, oldestSeconds, setupMs, searchMs)
+     */
+    function jtActionContactSearch(session, p) {
+        var started = jtNow();
+        var list = p.journeys ? p.journeys : [];
+        var keys = p.keys ? p.keys : [];
+        /*
+         * cached and read: how many journey setups came from the cache and how many were read now.
+         * oldestSeconds: age of the oldest setup. setupMs and searchMs: time spent on the setups
+         * and on the searches in the data extensions.
+         */
+        var out = {
+            items: [],
+            done: 0,
+            limited: false,
+            retryAfter: 0,
+            cached: 0,
+            read: 0,
+            oldestSeconds: 0,
+            setupMs: 0,
+            searchMs: 0
+        };
+        var index, count, stepStarted;
+        for (index = 0, count = list.length; index < count; index++) {
+            /*
+             * the first journey is always searched, so every request makes progress
+             */
+            if (index > 0 && jtNow() - started >= jtContactSearchBudget) {
+                break;
+            }
+            var item = { field: '' };
+            try {
+                stepStarted = jtNow();
+                var detail = jtJourney(session, {
+                    key: list[index].key,
+                    version: list[index].version,
+                    fresh: p.fresh
+                });
+                out.setupMs += jtNow() - stepStarted;
+                if (detail.isCached) {
+                    out.cached++;
+                    out.oldestSeconds = Math.max(out.oldestSeconds, Math.floor((jtNow() - detail.readAt) / 1000));
+                } else {
+                    out.read++;
+                }
+                item.detail = jtLightJourney(detail);
+                var de = detail.entry ? detail.entry.de : undefined;
+                var values = [jtString(p.term)];
+                /*
+                 * by contact key where one is known; without one, by email address
+                 */
+                if (de && de.keyField && keys.length > 0) {
+                    item.field = de.keyField;
+                    values = keys;
+                } else if (de && p.by == 'email') {
+                    item.field = de.emailField;
+                }
+                if (de && item.field) {
+                    stepStarted = jtNow();
+                    item.rows = jtReadRows(de.key, jtPersonFields(de), item.field, values).rows;
+                    out.searchMs += jtNow() - stepStarted;
+                }
+            } catch (searchError) {
+                var message = jtString(searchError.message || searchError);
+                if (message.indexOf('failed with status 429') > -1) {
+                    out.limited = true;
+                    var parts = message.split('retry after ');
+                    /*
+                     * the text reads "... (retry after 12 s)"
+                     */
+                    out.retryAfter = parts.length > 1 ? Number(parts[1].substring(0, parts[1].indexOf(' '))) || 0 : 0;
+                    break;
+                }
+                item.error = message;
+            }
+            out.items.push(item);
+            out.done++;
         }
         return out;
     }
@@ -1331,6 +1602,10 @@
                         out = { ok: true, data: jtActionJourney(auth.session, p) };
                     } else if (action == 'rows') {
                         out = { ok: true, data: jtActionRows(auth.session, p) };
+                    } else if (action == 'contactSearch') {
+                        out = { ok: true, data: jtActionContactSearch(auth.session, p) };
+                    } else if (action == 'contactKeys') {
+                        out = { ok: true, data: jtActionContactKeys(auth.session, p) };
                     } else if (action == 'history') {
                         out = { ok: true, data: jtActionHistory(auth.session, p) };
                     } else if (action == 'notSent') {
@@ -1360,7 +1635,9 @@
         if (!auth.ok) {
             Platform.Variable.SetValue('@jtSkipHtml', '1');
             Platform.Response.Write(
-                '<!doctype html><title>Journey Tools</title><p>' + jtString(auth.error).replace(/[<>&"']/g, '') + '</p>'
+                '<!doctype html><title>SFMC Tools | sfmc.guide</title><p>' +
+                    jtString(auth.error).replace(/[<>&"']/g, '') +
+                    '</p>'
             );
             return;
         }
