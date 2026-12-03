@@ -1,8 +1,8 @@
 {% raw %}
 <script runat="server">
     /* Journey Tools - shared server library (SSJS).
-       Included first by every Journey Tools page via ContentBlockByKey.
-       Values written as __JT_...__ are filled in by scripts/journey-tools-build.mjs.
+       Runs first on every Journey Tools page: loaded as a block, or as the first part of the one-piece version.
+       Values written as __JT_...__ are placeholders: replace them with your own values.
 
        The login (Web App with authorization code, checked on the CloudPage itself) follows two articles:
        - Zuzanna Jarczynska, "Securing Marketing Cloud Apps hosted on CloudPages":
@@ -14,9 +14,9 @@
     var jtConfig = {
         subdomain: '__JT_SUBDOMAIN__',
         mid: '__JT_MID__',
-        /* test mode: no SFMC login; the page only opens with ?k=<testKey> and uses the
-           server-to-server credentials below. Set to false once the Web App is configured. */
-        testMode: '__JT_TEST_MODE__' != 'off',
+        /* true = test mode: no SFMC login; the page only opens with ?k=<testKey> and uses the
+           server-to-server credentials below. false = login with the Web App values. */
+        testMode: false,
         testKey: '__JT_TEST_KEY__',
         s2sClientId: '__JT_S2S_CLIENT_ID__',
         s2sClientSecret: '__JT_S2S_CLIENT_SECRET__',
@@ -32,7 +32,11 @@
            tools work the same, just with more REST calls. */
         cacheDe: 'JourneyTools_Cache',
         cacheMinutes: 15,
-        maxVersions: 10
+        maxVersions: 10,
+        /* optional: external key of a data extension that an "Extract Not Sent" automation fills
+           (columns SubscriberKey, SendID, EventDate and Reason). It adds the reason to skipped
+           sends. Leave it empty when you have no such data extension. */
+        notSentDe: ''
     };
     var jtAuthBase = 'https://' + jtConfig.subdomain + '.auth.marketingcloudapis.com';
     var jtRestBase = 'https://' + jtConfig.subdomain + '.rest.marketingcloudapis.com';
@@ -759,13 +763,7 @@
      * @returns {object} the journey (see jtReadJourney) with ageSeconds and keptMinutes; its data extension also gets the signature sig
      */
     function jtActionJourney(session, p) {
-        var cacheName = 'journey:' + jtString(p.key) + ':' + Number(p.version) + ':' + (p.withVersions ? 1 : 0);
-        var out = p.fresh ? undefined : jtCacheGet(cacheName);
-        if (!out) {
-            out = jtReadJourney(session, p);
-            out.readAt = jtNow();
-            jtCacheSet(cacheName, out);
-        }
+        var out = jtJourney(session, p);
         jtWithAge(out);
         /*
          * the signature belongs to this session, so it is never part of the cached value
@@ -777,11 +775,56 @@
     }
 
     /**
+     * Gives one journey (see jtReadJourney), from the cache when it can.
+     * @param {object} session the session of the user
+     * @param {object} p key, version, withVersions (true adds older versions), fresh (true skips the cache)
+     * @returns {object} the journey plus readAt, the time (in ms) it was read from Marketing Cloud
+     */
+    function jtJourney(session, p) {
+        /*
+         * "journey2": values cached under the older name "journey" have no send ids
+         */
+        var cacheName = 'journey2:' + jtString(p.key) + ':' + Number(p.version) + ':' + (p.withVersions ? 1 : 0);
+        var out = p.fresh ? undefined : jtCacheGet(cacheName);
+        if (!out) {
+            out = jtReadJourney(session, p);
+            out.readAt = jtNow();
+            jtCacheSet(cacheName, out);
+        }
+        return out;
+    }
+
+    /**
+     * Lists the email activities of one journey version and notes the triggered send of each.
+     * @param {object} journey a journey version as REST returns it with extras=activities
+     * @param {object[]} sends list that gets one entry per triggered send: id and name (of the activity)
+     * @returns {object[]} the email activities: id, name and triggeredSendId
+     */
+    function jtEmails(journey, sends) {
+        var emails = [];
+        var acts = journey.activities || [];
+        for (var index = 0, count = acts.length; index < count; index++) {
+            if (jtString(acts[index].type).toUpperCase() != 'EMAILV2') {
+                continue;
+            }
+            var sendId = acts[index].configurationArguments
+                ? jtString(acts[index].configurationArguments.triggeredSendId).toLowerCase()
+                : '';
+            var name = jtString(acts[index].name);
+            emails.push({ id: jtString(acts[index].id), name: name, triggeredSendId: sendId });
+            if (sendId) {
+                sends.push({ id: sendId, name: name });
+            }
+        }
+        return emails;
+    }
+
+    /**
      * Reads one journey over REST: its email activities, its entry source, the data extension
      * of that entry source and its version ids.
      * @param {object} session the session of the user
      * @param {object} p payload from the browser: key, version, withVersions (true adds older versions)
-     * @returns {object} id, key, name, version, versionIds, emails, entryType and entry
+     * @returns {object} id, key, name, version, versionIds, emails, sends (triggered send id and activity name of every email, older versions included), entryType and entry
      */
     function jtReadJourney(session, p) {
         var path = '/interaction/v1/interactions/key:' + encodeURIComponent(jtString(p.key));
@@ -803,14 +846,13 @@
              */
             versionIds: [jtString(journey.definitionId)],
             emails: [],
+            /*
+             * every version of a journey has its own triggered sends; a skipped send names only that id
+             */
+            sends: [],
             entryType: ''
         };
-        var acts = journey.activities || [];
-        for (var index = 0, count = acts.length; index < count; index++) {
-            if (jtString(acts[index].type).toUpperCase() == 'EMAILV2') {
-                out.emails.push({ id: jtString(acts[index].id), name: jtString(acts[index].name) });
-            }
-        }
+        out.emails = jtEmails(journey, out.sends);
         var trigger = journey.triggers && journey.triggers.length > 0 ? journey.triggers[0] : undefined;
         var eventKey = '';
         if (trigger) {
@@ -843,9 +885,10 @@
                 oldest = 1;
             }
             for (var versionNumber = out.version - 1; versionNumber >= oldest; versionNumber--) {
-                var older = jtRest(session, 'GET', path + '?versionNumber=' + versionNumber);
+                var older = jtRest(session, 'GET', path + '?extras=activities&versionNumber=' + versionNumber);
                 if (older.status == 200 && older.data && older.data.definitionId) {
                     out.versionIds.push(jtString(older.data.definitionId));
+                    jtEmails(older.data, out.sends);
                 }
             }
         }
@@ -866,29 +909,52 @@
         if (!session.secret || !p.sig || jtString(p.sig) !== jtSign(session, jtString(p.deKey))) {
             throw new Error('This data extension was not opened through a journey.');
         }
+        return jtReadRows(jtString(p.deKey), p.cols, p.field, p.values, p.requestId);
+    }
+
+    /**
+     * Builds the SOAP filter "the field holds one of these values".
+     * @param {string} property name of the field or property
+     * @param {string[]} values the values to look for; at least one
+     * @returns {object} the filter for WSProxy
+     */
+    function jtListFilter(property, values) {
+        if (values.length > 1) {
+            return { Property: property, SimpleOperator: 'IN', Value: values };
+        }
+        return { Property: property, SimpleOperator: 'equals', Value: values[0] };
+    }
+
+    /**
+     * Reads one batch of data extension rows (up to 2,500). It can filter by one field (one
+     * value or a list of values) or continue an earlier batch.
+     * @param {string} deKey external key of the data extension
+     * @param {string[]} cols names of the fields to read
+     * @param {string} [field] name of the field to filter by
+     * @param {string[]} [values] values to look for in that field
+     * @param {string} [requestId] continues the batch with this id
+     * @returns {object} rows, more (true when another batch waits) and requestId (to continue with)
+     */
+    function jtReadRows(deKey, cols, field, values, requestId) {
         var proxy = jtGetProxy();
-        var objectType = 'DataExtensionObject[' + jtString(p.deKey) + ']';
+        var objectType = 'DataExtensionObject[' + deKey + ']';
         var response;
-        if (p.requestId) {
+        if (requestId) {
             /*
              * getNextBatch fails for long data extension keys ("Data extension does not exist: <key cut off>")
              */
             response = proxy.retrieve(
                 objectType,
-                p.cols,
+                cols,
                 // eslint-disable-next-line unicorn/no-null -- WSProxy takes null for "no filter"; the argument cannot be left out because two more follow
                 null,
                 { BatchSize: 2500 },
-                { ContinueRequest: jtString(p.requestId) }
+                { ContinueRequest: jtString(requestId) }
             );
-        } else if (p.field && p.values && p.values.length > 0) {
-            var filter = { Property: jtString(p.field), SimpleOperator: 'equals', Value: p.values[0] };
-            if (p.values.length > 1) {
-                filter = { Property: jtString(p.field), SimpleOperator: 'IN', Value: p.values };
-            }
-            response = proxy.retrieve(objectType, p.cols, filter);
+        } else if (field && values && values.length > 0) {
+            response = proxy.retrieve(objectType, cols, jtListFilter(jtString(field), values));
         } else {
-            response = proxy.retrieve(objectType, p.cols);
+            response = proxy.retrieve(objectType, cols);
         }
         if (!response || (jtString(response.Status) != 'OK' && jtString(response.Status) != 'MoreDataAvailable')) {
             throw new Error('Row read failed: ' + (response ? jtString(response.Status) : 'no response'));
@@ -904,6 +970,218 @@
             rows.push(row);
         }
         return { rows: rows, more: response.HasMoreRows ? true : false, requestId: jtString(response.RequestID) };
+    }
+
+    /**
+     * Writes a time the way SOAP filters read it: as the clock time of the Marketing Cloud
+     * servers (UTC-6, the time zone this script runs in), without a time zone. A "Z" at the end
+     * of a filter value is not applied.
+     * @param {number} time milliseconds since 1 January 1970
+     * @returns {string} for example 2026-01-31T18:00:00
+     */
+    function jtSoapTime(time) {
+        var date = new Date(time);
+        var parts = [
+            date.getFullYear(),
+            date.getMonth() + 1,
+            date.getDate(),
+            date.getHours(),
+            date.getMinutes(),
+            date.getSeconds()
+        ];
+        for (var index = 1; index < 6; index++) {
+            parts[index] = (parts[index] < 10 ? '0' : '') + parts[index];
+        }
+        return parts[0] + '-' + parts[1] + '-' + parts[2] + 'T' + parts[3] + ':' + parts[4] + ':' + parts[5];
+    }
+
+    /* One request reads skipped sends for at most this long (ms) and then hands the rest to the
+       next request. A CloudPage request may run for about 30 seconds. */
+    var jtNotSentBudget = 12000;
+
+    /**
+     * Action "notSent": reads the skipped email sends of one journey (SOAP object NotSentEvent:
+     * held, unsubscribed, build error ...) and counts them per contact and email activity.
+     * Marketing Cloud stores every send attempt as its own row and gives no reason.
+     * The triggered sends to look for come from the journey itself, never from the browser.
+     * @param {object} session the session of the user
+     * @param {object} p payload from the browser: key and version of the journey, activity (name of one email activity, empty for all), from and to (times in ms since 1 January 1970; from is part of the range, to is not), requestId (continues an earlier answer). For tests only: batch (rows per SOAP batch, 1 to 2500) and budgetMs (a shorter time budget)
+     * @returns {object} items (per contact and activity: key, activity, attempts, first and last (times in ms) and sendIds (job ids of the sends)), rows (send attempts read), more (true when rows are left), requestId (to continue with) and hasReasons (true when a Not Sent data extension is configured). With hasReasons also keysPerSig and keySigs: the contacts of this answer, in the order they first appear in items, cut into groups of keysPerSig, with one signature per group for the action "notSentReasons"
+     */
+    function jtActionNotSent(session, p) {
+        /*
+         * the time budget starts here, so reading the journey counts too
+         */
+        var started = jtNow();
+        var from = Number(p.from);
+        var to = Number(p.to);
+        if (!(from > 0 && to > from)) {
+            throw new Error('Invalid date range');
+        }
+        var journey = jtJourney(session, { key: p.key, version: p.version, withVersions: true });
+        var activity = jtString(p.activity);
+        var sends = journey.sends || [];
+        var nameBySend = {};
+        var sendIds = [];
+        var index, count;
+        for (index = 0, count = sends.length; index < count; index++) {
+            if (activity && jtString(sends[index].name) != activity) {
+                continue;
+            }
+            /*
+             * a triggered send that two versions share is asked for once
+             */
+            if (!nameBySend['s' + jtString(sends[index].id)]) {
+                /*
+                 * the newest version comes first in the list, so its name of the activity is kept
+                 */
+                nameBySend['s' + jtString(sends[index].id)] = jtString(sends[index].name);
+                sendIds.push(jtString(sends[index].id));
+            }
+        }
+        var out = { items: [], rows: 0, more: false, requestId: '', hasReasons: jtConfig.notSentDe ? true : false };
+        if (sendIds.length === 0) {
+            return out;
+        }
+        var filter = {
+            LeftOperand: jtListFilter('TriggeredSendDefinitionObjectID', sendIds),
+            LogicalOperator: 'AND',
+            RightOperand: {
+                LeftOperand: { Property: 'EventDate', SimpleOperator: 'greaterThanOrEqual', Value: jtSoapTime(from) },
+                LogicalOperator: 'AND',
+                RightOperand: { Property: 'EventDate', SimpleOperator: 'lessThan', Value: jtSoapTime(to) }
+            }
+        };
+        var cols = ['SendID', 'SubscriberKey', 'EventDate', 'BatchID', 'TriggeredSendDefinitionObjectID'];
+        var batch = Math.floor(Number(p.batch)) || 2500;
+        var options = { BatchSize: Math.max(1, Math.min(batch, 2500)) };
+        var budget = Math.min(Number(p.budgetMs) || jtNotSentBudget, jtNotSentBudget);
+        var proxy = jtGetProxy();
+        var requestId = jtString(p.requestId);
+        /*
+         * position of each contact + activity in out.items
+         */
+        var at = {};
+        /*
+         * the contacts of this answer, each once, in the order they first appear
+         */
+        var keys = [];
+        var seenKey = {};
+        var response, list, row, name, slot, item, sendId, eventTime;
+        do {
+            response = requestId
+                ? proxy.retrieve(
+                      'NotSentEvent',
+                      cols,
+                      // eslint-disable-next-line unicorn/no-null -- WSProxy takes null for "no filter"; the argument cannot be left out because two more follow
+                      null,
+                      options,
+                      { ContinueRequest: requestId }
+                  )
+                : proxy.retrieve('NotSentEvent', cols, filter, options, {});
+            if (!response || (jtString(response.Status) != 'OK' && jtString(response.Status) != 'MoreDataAvailable')) {
+                throw new Error('Not sent read failed: ' + (response ? jtString(response.Status) : 'no response'));
+            }
+            list = response.Results || [];
+            for (index = 0, count = list.length; index < count; index++) {
+                row = list[index];
+                name = nameBySend['s' + jtString(row.TriggeredSendDefinitionObjectID).toLowerCase()] || '';
+                slot = 'k' + jtString(row.SubscriberKey) + '\n' + name;
+                /*
+                 * WSProxy gives EventDate as a date object
+                 */
+                eventTime = row.EventDate.getTime();
+                sendId = jtString(row.SendID);
+                if (!seenKey['k' + jtString(row.SubscriberKey)]) {
+                    seenKey['k' + jtString(row.SubscriberKey)] = true;
+                    keys.push(jtString(row.SubscriberKey));
+                }
+                if (at[slot] === undefined) {
+                    at[slot] = out.items.length;
+                    out.items.push({
+                        key: jtString(row.SubscriberKey),
+                        activity: name,
+                        attempts: 0,
+                        first: eventTime,
+                        last: eventTime,
+                        sendIds: []
+                    });
+                }
+                item = out.items[at[slot]];
+                item.attempts++;
+                if (eventTime < item.first) {
+                    item.first = eventTime;
+                }
+                if (eventTime > item.last) {
+                    item.last = eventTime;
+                }
+                if ((',' + item.sendIds.join(',') + ',').indexOf(',' + sendId + ',') < 0) {
+                    item.sendIds.push(sendId);
+                }
+            }
+            out.rows += list.length;
+            requestId = response.HasMoreRows ? jtString(response.RequestID) : '';
+        } while (requestId && jtNow() - started < budget);
+        out.more = requestId ? true : false;
+        out.requestId = requestId;
+        if (out.hasReasons) {
+            /*
+             * reasons can only be asked for the contacts of this answer: each group of keys gets a signature
+             */
+            out.keysPerSig = jtReasonKeys;
+            out.keySigs = [];
+            for (index = 0, count = keys.length; index < count; index += jtReasonKeys) {
+                out.keySigs.push(jtSignKeys(session, keys.slice(index, index + jtReasonKeys)));
+            }
+        }
+        return out;
+    }
+
+    /*
+     * Number of contacts in one lookup of reasons (see jtActionNotSentReasons).
+     */
+    var jtReasonKeys = 50;
+
+    /**
+     * Builds the signature that ties a list of subscriber keys to this session (see
+     * jtActionNotSent and jtActionNotSentReasons).
+     * @param {object} session the session of the user
+     * @param {string[]} keys the subscriber keys, in the order they are sent
+     * @returns {string} SHA-256 hash of the session secret and the keys
+     */
+    function jtSignKeys(session, keys) {
+        var text = [];
+        for (var index = 0, count = keys.length; index < count; index++) {
+            text.push(jtString(keys[index]));
+        }
+        /*
+         * the line breaks keep this apart from the signature of a data extension key
+         */
+        return jtSign(session, 'notSent\n' + text.join('\n'));
+    }
+
+    /**
+     * Action "notSentReasons": reads one batch of rows of the Not Sent data extension (see
+     * jtConfig.notSentDe) for a list of contacts. The browser picks the reason from them.
+     * Only a group of contacts that the action "notSent" handed to this session can be asked for.
+     * @param {object} session the session of the user
+     * @param {object} p payload from the browser: keys (subscriber keys of one group, unchanged and in the same order), sig (signature of that group from the action "notSent"), requestId (continues a batch)
+     * @returns {object} rows (SubscriberKey, SendID, EventDate and Reason), more (true when another batch waits) and requestId (to continue with)
+     */
+    function jtActionNotSentReasons(session, p) {
+        if (!jtConfig.notSentDe || !(p.keys && p.keys.length > 0)) {
+            return { rows: [], more: false, requestId: '' };
+        }
+        if (!session.secret || !p.sig || jtString(p.sig) !== jtSignKeys(session, p.keys)) {
+            throw new Error('These contacts were not found as skipped sends of a journey.');
+        }
+        return jtReadRows(
+            jtConfig.notSentDe,
+            ['SubscriberKey', 'SendID', 'EventDate', 'Reason'],
+            'SubscriberKey',
+            p.keys,
+            p.requestId
+        );
     }
 
     /**
@@ -973,6 +1251,10 @@
                         out = { ok: true, data: jtActionRows(auth.session, p) };
                     } else if (action == 'history') {
                         out = { ok: true, data: jtActionHistory(auth.session, p) };
+                    } else if (action == 'notSent') {
+                        out = { ok: true, data: jtActionNotSent(auth.session, p) };
+                    } else if (action == 'notSentReasons') {
+                        out = { ok: true, data: jtActionNotSentReasons(auth.session, p) };
                     } else {
                         out = { ok: false, error: 'Unknown action' };
                     }

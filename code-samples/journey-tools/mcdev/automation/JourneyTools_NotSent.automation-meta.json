@@ -1,0 +1,52 @@
+{
+    "name": "JourneyTools_NotSent",
+    "description": "Copies the skipped sends (Extract Not Sent) into the data extension JourneyTools_NotSent every hour",
+    "key": "JourneyTools_NotSent",
+    "type": "scheduled",
+    "status": "PausedSchedule",
+    "schedule": {
+        "startDate": "2026-12-03T06:00:00",
+        "endDate": "2079-06-06T00:00:00",
+        "icalRecur": "FREQ=HOURLY;UNTIL=20790606T060000;INTERVAL=1",
+        "timezoneName": "W. Europe Standard Time"
+    },
+    "steps": [
+        {
+            "name": "Extract Not Sent",
+            "activities": [
+                {
+                    "r__type": "dataExtract",
+                    "r__key": "JourneyTools_NotSent"
+                }
+            ]
+        },
+        {
+            "name": "Move the file to the Enhanced FTP",
+            "activities": [
+                {
+                    "r__type": "fileTransfer",
+                    "r__key": "JourneyTools_NotSent_ftp"
+                }
+            ]
+        },
+        {
+            "name": "Unpack the file",
+            "activities": [
+                {
+                    "r__type": "fileTransfer",
+                    "r__key": "JourneyTools_NotSent_unzip"
+                }
+            ]
+        },
+        {
+            "name": "Import the file",
+            "activities": [
+                {
+                    "r__type": "importFile",
+                    "r__key": "JourneyTools_NotSent"
+                }
+            ]
+        }
+    ],
+    "r__folder_Path": "my automations"
+}

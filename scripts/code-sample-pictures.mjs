@@ -184,6 +184,38 @@ function fakeBackend() {
     }
   }
 
+  // skipped sends: a few members of every journey were held or unsubscribed when the first email
+  // was due. History shows that email as complete; the tool reads these sends from another source.
+  const SKIP_REASON = ['Held', 'Unsubscribed', 'List Detective Exclusion'];
+  const skipped = [];
+  for (const [position, journey] of journeys.entries()) {
+    for (const [index, contact] of journey.members.entries()) {
+      // every eleventh member, and one whose send also failed once (shown with both types)
+      if (index % 11 !== 3 && index !== 46) {
+        continue;
+      }
+      const sent = events.find(
+        (event) =>
+          event.DefinitionId === journey.definitionId &&
+          event.ContactKey === contact.SubscriberKey &&
+          event.ActivityName === journey.emails[0],
+      );
+      const attempts = 1 + (index % 3);
+      const first = Math.floor(sent.time / 60_000) * 60_000;
+      skipped.push({
+        journey: journey.key,
+        key: contact.SubscriberKey,
+        activity: journey.emails[0],
+        attempts,
+        first,
+        last: first + (attempts - 1) * 600_000,
+        sendIds: [String(6_400_000 + position)],
+        // one skipped send has no row in the Not Sent data extension
+        reason: index === 25 ? '' : SKIP_REASON[index % SKIP_REASON.length],
+      });
+    }
+  }
+
   const FIELDS = ['SubscriberKey', 'EmailAddress', 'FirstName', 'LastName', 'Country', 'OrderId'];
   /**
    * Answers one action the way the server library does.
@@ -208,8 +240,50 @@ function fakeBackend() {
         keptMinutes: 15,
       };
     }
+    if (action === 'notSentReasons') {
+      return {
+        rows: skipped
+          .filter((item) => item.reason && p.keys.includes(item.key))
+          .map((item) => ({
+            SubscriberKey: item.key,
+            SendID: item.sendIds[0],
+            EventDate: new Date(item.last).toISOString(),
+            Reason: item.reason,
+          })),
+        more: false,
+        requestId: '',
+      };
+    }
     const journey =
       journeys.find((j) => j.key === p.key) || journeys.find((j) => j.key + '_Entry' === p.deKey);
+    if (action === 'notSent') {
+      const items = skipped
+        .filter(
+          (item) =>
+            item.journey === journey.key &&
+            (!p.activity || item.activity === p.activity) &&
+            item.last >= p.from &&
+            item.first < p.to,
+        )
+        .map(({ key, activity, attempts, first, last, sendIds }) => ({
+          key,
+          activity,
+          attempts,
+          first,
+          last,
+          sendIds,
+        }));
+      return {
+        items,
+        rows: items.reduce((sum, item) => sum + item.attempts, 0),
+        more: false,
+        requestId: '',
+        hasReasons: true,
+        // the real server signs the contacts in groups; the made-up one accepts any signature
+        keysPerSig: 50,
+        keySigs: items.map(() => 'demo'),
+      };
+    }
     if (action === 'journey') {
       return {
         id: journey.key,
@@ -217,7 +291,12 @@ function fakeBackend() {
         name: journey.name,
         version: journey.version,
         versionIds: [journey.definitionId],
-        emails: journey.emails.map((name, index) => ({ id: `${journey.key}-${index}`, name })),
+        emails: journey.emails.map((name, index) => ({
+          id: `${journey.key}-${index}`,
+          name,
+          triggeredSendId: `${journey.key}-send-${index}`,
+        })),
+        sends: journey.emails.map((name, index) => ({ id: `${journey.key}-send-${index}`, name })),
         entryType: 'APIEvent',
         entry: {
           eventKey: journey.key + '_Event',
@@ -520,7 +599,17 @@ try {
     'journey-failed-sends',
     '/failed-sends#journey=Order_Confirmation' + range,
     async (page) => {
-      await status(page, /failed sends for/);
+      await status(page, /failed sends and \d+ skipped sends/);
+      // both types must be in the picture
+      await page.waitForFunction(
+        () => {
+          const cells = [...document.querySelectorAll('#result td')].map(
+            (cell) => cell.textContent,
+          );
+          return cells.includes('Failed') && cells.includes('Not sent');
+        },
+        { timeout: WAIT },
+      );
     },
   );
   await picture('mobilepush-check', '/mobilepush-check', async (page) => {

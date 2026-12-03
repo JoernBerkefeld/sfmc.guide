@@ -1,0 +1,39 @@
+{
+    "CustomerKey": "JourneyTools_Cache",
+    "Name": "JourneyTools_Cache",
+    "Description": "Journey list and journey details of the Journey Tools CloudPages, kept for a few minutes to save REST calls (optional)",
+    "IsSendable": false,
+    "IsTestable": false,
+    "Fields": [
+        {
+            "Name": "cacheKey",
+            "DefaultValue": "",
+            "IsRequired": true,
+            "IsPrimaryKey": true,
+            "FieldType": "Text",
+            "MaxLength": 250
+        },
+        {
+            "Name": "payload",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 4000
+        },
+        {
+            "Name": "expires",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 20
+        }
+    ],
+    "r__folder_ContentType": "dataextension",
+    "r__folder_Path": "Data Extensions",
+    "DataRetentionPeriodLength": 1,
+    "ResetRetentionPeriodOnImport": false,
+    "c__retentionPolicy": "individialRecords",
+    "c__dataRetentionPeriodUnitOfMeasure": "Days"
+}

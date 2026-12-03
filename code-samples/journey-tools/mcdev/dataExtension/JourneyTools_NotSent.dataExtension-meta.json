@@ -1,0 +1,102 @@
+{
+    "CustomerKey": "JourneyTools_NotSent",
+    "Name": "JourneyTools_NotSent",
+    "Description": "Import target for NotSent.csv of a Tracking Extract (Extract Not Sent). Read by the Journey Tools CloudPage for the reason of skipped sends (optional)",
+    "IsSendable": false,
+    "IsTestable": false,
+    "Fields": [
+        {
+            "Name": "ClientID",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 50
+        },
+        {
+            "Name": "SendID",
+            "DefaultValue": "",
+            "IsRequired": true,
+            "IsPrimaryKey": true,
+            "FieldType": "Text",
+            "MaxLength": 50
+        },
+        {
+            "Name": "SubscriberKey",
+            "DefaultValue": "",
+            "IsRequired": true,
+            "IsPrimaryKey": true,
+            "FieldType": "Text",
+            "MaxLength": 254
+        },
+        {
+            "Name": "EmailAddress",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 254
+        },
+        {
+            "Name": "SubscriberID",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 50
+        },
+        {
+            "Name": "ListID",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 50
+        },
+        {
+            "Name": "EventDate",
+            "DefaultValue": "",
+            "IsRequired": true,
+            "IsPrimaryKey": true,
+            "FieldType": "Date"
+        },
+        {
+            "Name": "EventType",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 50
+        },
+        {
+            "Name": "BatchID",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 50
+        },
+        {
+            "Name": "TriggeredSendExternalKey",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 100
+        },
+        {
+            "Name": "Reason",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 255
+        }
+    ],
+    "r__folder_ContentType": "dataextension",
+    "r__folder_Path": "Data Extensions",
+    "DataRetentionPeriodLength": 30,
+    "ResetRetentionPeriodOnImport": false,
+    "c__retentionPolicy": "individialRecords",
+    "c__dataRetentionPeriodUnitOfMeasure": "Days"
+}

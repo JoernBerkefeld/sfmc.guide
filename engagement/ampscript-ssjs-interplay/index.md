@@ -7,6 +7,8 @@ parent_url: /engagement/
 permalink: /engagement/ampscript-ssjs-interplay/
 platforms:
   - engagement
+post_image: /assets/images/ampscript-ssjs-interplay.jpg
+post_image_alt: "Personalization strings are resolved first; AMPscript and SSJS then share variables and must not be nested. Brandy the fox points at the diagram."
 ---
 
 A single piece of Marketing Cloud Engagement content can contain three server-side languages at once: personalization strings (`%%emailaddr%%`), AMPscript (`%%[ ... ]%%`, `%%= ... =%%`) and Server-Side JavaScript (`<script runat="server">`). This page describes how they behave next to and inside each other.

@@ -9,11 +9,11 @@ platforms:
   - engagement
 ---
 
-The code of a CloudPage normally lives inside the page. Every change means opening the CloudPages editor, pasting the new code and publishing again. Nobody reviews it, there is no history, and moving it to the next business unit is copy and paste.
+The code of a CloudPage normally lives inside the page. You can change that code in the CloudPages editor or with a deployment tool. Either way the change is only a draft: the live page keeps its old code until somebody opens CloudPages and presses **Publish**. A deployment that ends with "now log in and click Publish on every page" is not a deployment.
 
-There is a simple way around this: put the code into a Content Builder block and let the CloudPage load that block. The page itself then holds one line and never changes again.
+There is a simple way around this: put the code into a Content Builder block and let the CloudPage load that block. The page itself then holds one line and never changes again. A change to the block is live at once.
 
-{% include callout.html type="note" title="What was tested" content="Statements marked as tested come from live tests on two business units on 1 and 2 December 2026, with three CloudPages built this way. Everything else is marked." %}
+{% include callout.html type="note" title="What was tested" content="Statements marked as tested come from live tests on two business units between 1 and 3 December 2026, with three CloudPages built this way and one page with its code inside. Everything else is marked." %}
 
 ## The short answer
 
@@ -23,17 +23,38 @@ There is a simple way around this: put the code into a Content Builder block and
 - **The block is a normal file for your deployment tool.** It can sit in Git, be reviewed, and be deployed to DEV, QA and production with the same command.
 - **The CloudPage is created by hand, once.** After that you only touch it to change its name or URL.
 
+## How a CloudPage is stored
+
+A landing page in CloudPages is not one thing. Behind it are two assets, and both show up when you retrieve the business unit with [mcdev](/tools/mcdev/) (asset subtype `webstudio`):
+
+| Asset type | What it holds | In an mcdev project |
+|---|---|---|
+| `landingpage` | The name, the URL, the publish date and a link to the second asset. No code. | One `.json` file |
+| `webpage` | The code of the page. | A folder with a `.json` file and the code as `views.html.content…html` |
+
+Code resources (JavaScript, CSS, JSON, XML, RSS and text) are assets of their own types in the same subtype.
+
+```bash
+mcdev r <credential>/<businessUnit> -m asset-webstudio
+```
+
+What a deployment tool can do with these:
+
+- **It cannot create a CloudPage.** The page has to be created in CloudPages by hand. That is what the mcdev documentation says; we did not try to create one.
+- **It can update the code** (tested with mcdev 10.3.1). Deploying the `webpage` asset with changed code works. The `landingpage` asset with the URL is not what you update.
+- **The update is a draft** (tested). After the deploy, the CloudPages editor showed the new code. The live page still answered with the old code, also a minute later. Only after **Schedule/Publish → Publish** in CloudPages did the live page show the change.
+
+So the published page is a copy that is made when you press Publish. Changing the asset does not touch that copy. A block that the page loads with `ContentBlockByKey` is read at every request, which is why the setup on this page needs no publishing.
+
 ## Why not keep the code in the page
 
 | | Code in the CloudPage | Code in a content block |
 |---|---|---|
-| Change the code | CloudPages editor, then publish | Save or deploy the block |
-| Git history and review | Only if you copy it out by hand | The block is a file in your repository |
-| Deploy with [mcdev](/tools/mcdev/) | Updates an existing page only | Creates and updates the block |
-| Same code on several business units | Copy and paste per page | One deployment per business unit |
+| Change the code | Editor or deployment, then **publish by hand** | Save or deploy the block. Live at once. |
+| Git history and review | The `webpage` asset can be retrieved and versioned | The block is a file in your repository |
+| Deploy with [mcdev](/tools/mcdev/) | Updates the code of an existing page as a draft | Creates and updates the block |
+| Same code on several business units | One deployment and one manual publish per page | One deployment per business unit |
 | Share code between pages | No | Yes, a page can load several blocks |
-
-mcdev cannot create a CloudPage. According to its documentation, landing pages, microsites and code resources have to be created in the Marketing Cloud UI first; mcdev can then update them. A content block has no such limit.
 
 ## Set it up
 

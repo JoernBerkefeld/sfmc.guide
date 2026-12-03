@@ -1,0 +1,87 @@
+{
+    "CustomerKey": "JourneyTools_Session",
+    "Name": "JourneyTools_Session",
+    "Description": "Login sessions of the Journey Tools CloudPages (token per session, removed after one day)",
+    "IsSendable": false,
+    "IsTestable": false,
+    "Fields": [
+        {
+            "Name": "sid",
+            "DefaultValue": "",
+            "IsRequired": true,
+            "IsPrimaryKey": true,
+            "FieldType": "Text",
+            "MaxLength": 100
+        },
+        {
+            "Name": "csrf",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 50
+        },
+        {
+            "Name": "secret",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 100
+        },
+        {
+            "Name": "mode",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 10
+        },
+        {
+            "Name": "token",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 4000
+        },
+        {
+            "Name": "refreshToken",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 4000
+        },
+        {
+            "Name": "tokenExpires",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 20
+        },
+        {
+            "Name": "sessionExpires",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 20
+        },
+        {
+            "Name": "userName",
+            "DefaultValue": "",
+            "IsRequired": false,
+            "IsPrimaryKey": false,
+            "FieldType": "Text",
+            "MaxLength": 200
+        }
+    ],
+    "r__folder_ContentType": "dataextension",
+    "r__folder_Path": "Data Extensions",
+    "DataRetentionPeriodLength": 1,
+    "ResetRetentionPeriodOnImport": false,
+    "c__retentionPolicy": "individialRecords",
+    "c__dataRetentionPeriodUnitOfMeasure": "Days"
+}

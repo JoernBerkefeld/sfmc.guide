@@ -1,0 +1,15 @@
+{
+    "name": "JourneyTools_NotSent_ftp",
+    "description": "Moves the extract from the safehouse to the Enhanced FTP",
+    "customerKey": "JourneyTools_NotSent_ftp",
+    "fileSpec": "JourneyTools_NotSent-%%Year%%_%%Month%%_%%Day%%_%%Hour%%.zip",
+    "isEncrypted": false,
+    "isCompressed": false,
+    "maxFileAge": 0,
+    "maxFileAgeScheduleOffset": 0,
+    "maxImportFrequency": 0,
+    "isUpload": true,
+    "isPgp": false,
+    "isFileSpecLocalized": false,
+    "r__fileLocation_name": "ExactTarget Enhanced FTP"
+}

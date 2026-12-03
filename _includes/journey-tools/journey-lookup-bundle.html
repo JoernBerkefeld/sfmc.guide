@@ -1,0 +1,2734 @@
+{% raw %}
+<script runat="server">
+    /* Journey Tools - shared server library (SSJS).
+       Runs first on every Journey Tools page: loaded as a block, or as the first part of the one-piece version.
+       Values written as __JT_...__ are placeholders: replace them with your own values.
+
+       The login (Web App with authorization code, checked on the CloudPage itself) follows two articles:
+       - Zuzanna Jarczynska, "Securing Marketing Cloud Apps hosted on CloudPages":
+         https://sfmarketing.cloud/2021/08/09/securing-marketing-cloud-apps-hosted-on-cloudpages/
+       - Mateusz Dabrowski, "Solve with Cloud Page Apps":
+         https://mateuszdabrowski.pl/docs/salesforce/marketing-cloud-engagement/ssjs/snippets/sfmc-cloud-page-apps/ */
+    Platform.Load('core', '1.1.5');
+
+    var jtConfig = {
+        subdomain: '__JT_SUBDOMAIN__',
+        mid: '__JT_MID__',
+        /* true = test mode: no SFMC login; the page only opens with ?k=<testKey> and uses the
+           server-to-server credentials below. false = login with the Web App values. */
+        testMode: false,
+        testKey: '__JT_TEST_KEY__',
+        s2sClientId: '__JT_S2S_CLIENT_ID__',
+        s2sClientSecret: '__JT_S2S_CLIENT_SECRET__',
+        /*
+         * Installed Package > API Integration > Web App (redirect URIs = the CloudPage URLs)
+         */
+        webClientId: '__JT_WEB_CLIENT_ID__',
+        webClientSecret: '__JT_WEB_CLIENT_SECRET__',
+        sessionDe: 'JourneyTools_Session',
+        sessionHours: 8,
+        /* optional: journeys change rarely, so their list and details are kept here for a while
+           instead of being read over REST on every page load. Without this data extension the
+           tools work the same, just with more REST calls. */
+        cacheDe: 'JourneyTools_Cache',
+        cacheMinutes: 15,
+        maxVersions: 10,
+        /* optional: external key of a data extension that an "Extract Not Sent" automation fills
+           (columns SubscriberKey, SendID, EventDate and Reason). It adds the reason to skipped
+           sends. Leave it empty when you have no such data extension. */
+        notSentDe: ''
+    };
+    var jtAuthBase = 'https://' + jtConfig.subdomain + '.auth.marketingcloudapis.com';
+    var jtRestBase = 'https://' + jtConfig.subdomain + '.rest.marketingcloudapis.com';
+    /*
+     * Objects that are created once per page request and then used again (see jtGetProxy).
+     */
+    var jtShared = {};
+
+    /**
+     * Turns any value into text. Empty values (null and undefined) become an empty text.
+     * @param {string|number|boolean|object|null|undefined} value the value to turn into text
+     * @returns {string} the value as text
+     */
+    function jtString(value) {
+        if (value === null || value === undefined) {
+            return '';
+        }
+        return '' + value;
+    }
+
+    /**
+     * Gives the current time.
+     * @returns {number} milliseconds since 1 January 1970
+     */
+    function jtNow() {
+        return new Date().getTime();
+    }
+
+    /**
+     * Sends one HTTP request and returns the answer. It does not throw when the server answers
+     * with an error status.
+     * @param {string} method HTTP method, for example GET or POST
+     * @param {string} url full address to call
+     * @param {string} [token] access token for the Authorization header
+     * @param {string} [body] JSON text to send
+     * @param {string} [headerName] name of one extra request header
+     * @param {string} [headerValue] value of that extra request header
+     * @returns {object} status (number), text (answer body) and retryAfter (seconds, filled for status 429)
+     */
+    function jtHttp(method, url, token, body, headerName, headerValue) {
+        var request = new Script.Util.HttpRequest(url);
+        request.emptyContentHandling = 0;
+        request.retries = 1;
+        request.continueOnError = true;
+        request.method = method;
+        if (token) {
+            request.setHeader('Authorization', 'Bearer ' + token);
+        }
+        if (headerName) {
+            request.setHeader(headerName, headerValue);
+        }
+        if (body) {
+            request.contentType = 'application/json';
+            request.postData = body;
+        }
+        var resp = request.send();
+        var out = { status: Number(resp.statusCode), text: String(resp.content), retryAfter: 0 };
+        if (out.status == 429) {
+            /*
+             * response headers can only be read by enumerating them; each key reads "[Name, Value]"
+             */
+            // eslint-disable-next-line sfmc/ssjs-require-hasownproperty -- the headers are a platform object, not a script object; a hasOwnProperty check could hide them
+            for (var k in resp.headers) {
+                var pair = String(k);
+                if (pair.toLowerCase().indexOf('[retry-after,') == 0) {
+                    out.retryAfter = Number(pair.substring(pair.indexOf(',') + 1).replace(']', '')) || 0;
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Builds the error for a failed REST call. For status 429 the text also holds the wait time
+     * that Marketing Cloud asked for.
+     * @param {string} what short name of the call, used at the start of the error text
+     * @param {object} response answer of jtHttp or jtRest
+     * @returns {Error} the error to throw
+     */
+    function jtFail(what, response) {
+        var text = what + ' failed with status ' + response.status;
+        if (response.status == 429) {
+            text += ' (retry after ' + (response.retryAfter || 0) + ' s)';
+        }
+        return new Error(text);
+    }
+
+    /**
+     * Calls the Marketing Cloud REST API with the token of the session. A JSON answer is also
+     * returned as an object.
+     * @param {object} session the session of the user (see jtSessionLoad)
+     * @param {string} method HTTP method, for example GET or POST
+     * @param {string} path path of the REST route, starting with a slash
+     * @param {object} [bodyObject] object to send as JSON
+     * @param {string} [headerName] name of one extra request header
+     * @param {string} [headerValue] value of that extra request header
+     * @returns {object} answer of jtHttp plus data (the parsed JSON answer, empty when the answer is not JSON)
+     */
+    function jtRest(session, method, path, bodyObject, headerName, headerValue) {
+        var body = bodyObject ? Platform.Function.Stringify(bodyObject) : undefined;
+        var response = jtHttp(method, jtRestBase + path, session.token, body, headerName, headerValue);
+        response.data = undefined;
+        if (response.text && (response.text.charAt(0) == '{' || response.text.charAt(0) == '[')) {
+            response.data = Platform.Function.ParseJSON(response.text + '');
+        }
+        return response;
+    }
+
+    /*
+     * ---------- session + login ----------
+     */
+
+    /**
+     * Asks Marketing Cloud for an access token. Throws an error when no token comes back.
+     * @param {object} payload token request without the client id and secret; both are added here
+     * @param {string} clientId client id of the installed package
+     * @param {string} clientSecret client secret of the installed package
+     * @returns {object} the token answer (access_token, expires_in and maybe refresh_token)
+     */
+    function jtFetchToken(payload, clientId, clientSecret) {
+        payload.client_id = clientId;
+        payload.client_secret = clientSecret;
+        var response = jtHttp('POST', jtAuthBase + '/v2/token', undefined, Platform.Function.Stringify(payload));
+        var data = response.status == 200 ? Platform.Function.ParseJSON(response.text + '') : undefined;
+        if (!data || !data.access_token) {
+            throw new Error('Token request failed with status ' + response.status);
+        }
+        return data;
+    }
+
+    /**
+     * Reads one session from the session data extension.
+     * @param {string} sid id of the session (value of the cookie jt_sid)
+     * @returns {object|undefined} the session, or nothing when there is no such session
+     */
+    function jtSessionLoad(sid) {
+        var rows = Platform.Function.LookupRows(jtConfig.sessionDe, 'sid', sid);
+        if (!(rows && rows.length > 0)) {
+            return undefined;
+        }
+        var row = rows[0];
+        return {
+            sid: jtString(row.sid),
+            csrf: jtString(row.csrf),
+            secret: jtString(row.secret),
+            mode: jtString(row.mode),
+            token: jtString(row.token),
+            refreshToken: jtString(row.refreshToken),
+            tokenExpires: Number(jtString(row.tokenExpires)),
+            sessionExpires: Number(jtString(row.sessionExpires)),
+            userName: jtString(row.userName)
+        };
+    }
+
+    /**
+     * Writes one session to the session data extension. An existing row with the same id is replaced.
+     * @param {object} session the session to store
+     */
+    function jtSessionSave(session) {
+        Platform.Function.UpsertData(
+            jtConfig.sessionDe,
+            ['sid'],
+            [session.sid],
+            ['csrf', 'secret', 'mode', 'token', 'refreshToken', 'tokenExpires', 'sessionExpires', 'userName'],
+            [
+                session.csrf,
+                session.secret,
+                session.mode,
+                session.token,
+                session.refreshToken,
+                '' + session.tokenExpires,
+                '' + session.sessionExpires,
+                session.userName
+            ]
+        );
+    }
+
+    /**
+     * Copies a new access token into the session and works out when it ends. The refresh token
+     * is only replaced when a new one came back.
+     * @param {object} session the session to change
+     * @param {object} tokenData the token answer of jtFetchToken
+     */
+    function jtApplyToken(session, tokenData) {
+        session.token = jtString(tokenData.access_token);
+        if (tokenData.refresh_token) {
+            session.refreshToken = jtString(tokenData.refresh_token);
+        }
+        session.tokenExpires = jtNow() + Number(tokenData.expires_in) * 1000;
+    }
+
+    /**
+     * Gets a new access token for the session and saves the session. Throws an error when
+     * Marketing Cloud gives no token.
+     * @param {object} session the session whose token is too old
+     */
+    function jtRefreshToken(session) {
+        var tokenData =
+            session.mode == 'test'
+                ? jtFetchToken(
+                      { grant_type: 'client_credentials', account_id: jtConfig.mid },
+                      jtConfig.s2sClientId,
+                      jtConfig.s2sClientSecret
+                  )
+                : jtFetchToken(
+                      { grant_type: 'refresh_token', refresh_token: session.refreshToken, account_id: jtConfig.mid },
+                      jtConfig.webClientId,
+                      jtConfig.webClientSecret
+                  );
+        jtApplyToken(session, tokenData);
+        jtSessionSave(session);
+    }
+
+    /**
+     * Creates a new session, saves it and sets the session cookie jt_sid.
+     * @param {string} mode "test" for test mode or "web" for a real login
+     * @param {object} tokenData the token answer of jtFetchToken
+     * @param {string} username name of the user, shown on the page
+     * @returns {object} the new session
+     */
+    function jtSessionCreate(mode, tokenData, username) {
+        var session = {
+            sid: Platform.Function.GUID() + Platform.Function.GUID(),
+            csrf: Platform.Function.GUID(),
+            /*
+             * never sent to the browser; signs the data extension keys the session may read
+             */
+            secret: Platform.Function.GUID() + Platform.Function.GUID(),
+            mode: mode,
+            token: '',
+            refreshToken: '',
+            tokenExpires: 0,
+            sessionExpires: jtNow() + jtConfig.sessionHours * 3600000,
+            userName: username
+        };
+        jtApplyToken(session, tokenData);
+        jtSessionSave(session);
+        Platform.Response.SetCookie('jt_sid', session.sid, new Date(session.sessionExpires), true);
+        return session;
+    }
+
+    /**
+     * Gives the address of the current page without its query string.
+     * @returns {string} the page address, starting with http
+     */
+    function jtPageUrl() {
+        var url = jtString(Platform.Request.RequestURL);
+        var cut = url.indexOf('?');
+        if (cut >= 0) {
+            url = url.substring(0, cut);
+        }
+        if (url.indexOf('http') != 0) {
+            url = 'https://' + url;
+        }
+        return url;
+    }
+
+    /**
+     * Builds the signature that ties a data extension key to this session (see jtActionJourney
+     * and jtActionRows).
+     * @param {object} session the session of the user
+     * @param {string} deKey external key of the data extension
+     * @returns {string} SHA-256 hash of the session secret and the key
+     */
+    function jtSign(session, deKey) {
+        Platform.Variable.SetValue('@jtSignInput', session.secret + '|' + deKey);
+        /*
+         * the AMPscript delimiters are built from fragments so the page preprocessor leaves them alone
+         */
+        // eslint-disable-next-line sfmc/ssjs-no-treatascontent-injection -- constant fragments only; the value travels in @jtSignInput
+        return jtString(Platform.Function.TreatAsContent('%' + '%=SHA256(@jtSignInput)=%' + '%'));
+    }
+
+    /**
+     * Tells whether the access token of the session is still good for at least two more minutes.
+     * @param {object} session the session of the user
+     * @returns {boolean} true when the token can still be used
+     */
+    function isJtTokenFresh(session) {
+        return session.tokenExpires - 120000 > jtNow();
+    }
+
+    /**
+     * Checks who is calling and starts the login when needed. Fails closed: without a valid
+     * session nobody gets in.
+     * @param {boolean} isXhr true for a background request of the page, false for a page load
+     * @returns {object} { ok: true, session } or { ok: false, error } or { redirect: url }
+     */
+    function jtAuth(isXhr) {
+        var sid = jtString(Platform.Request.GetCookieValue('jt_sid'));
+        var wantedMode = jtConfig.testMode ? 'test' : 'web';
+        /*
+         * ?logout=1 ends the session, for example to log in again after the package's permissions changed
+         */
+        if (!isXhr && jtString(Platform.Request.GetQueryStringParameter('logout')) == '1') {
+            if (sid) {
+                Platform.Function.DeleteData(jtConfig.sessionDe, ['sid'], [sid]);
+            }
+            Platform.Response.SetCookie('jt_sid', '', new Date(2000, 0, 1), true);
+            return { redirect: jtPageUrl() };
+        }
+        if (sid) {
+            var session = jtSessionLoad(sid);
+            if (session && session.mode == wantedMode && session.sessionExpires > jtNow()) {
+                if (!isJtTokenFresh(session)) {
+                    try {
+                        jtRefreshToken(session);
+                    } catch (refreshError) {
+                        /*
+                         * a parallel request may have used the refresh token already: take its result
+                         */
+                        session = jtSessionLoad(sid);
+                        if (!session || !isJtTokenFresh(session)) {
+                            session = undefined;
+                        }
+                    }
+                }
+                if (session) {
+                    return { ok: true, session: session };
+                }
+            } else if (session) {
+                Platform.Function.DeleteData(jtConfig.sessionDe, ['sid'], [sid]);
+            }
+        }
+        if (isXhr) {
+            return { ok: false, error: 'Session expired. Reload the page.' };
+        }
+        if (jtConfig.testMode) {
+            if (jtConfig.testKey.length < 24 || !jtConfig.s2sClientId || !jtConfig.s2sClientSecret) {
+                return { ok: false, error: 'Test mode is not configured.' };
+            }
+            if (jtString(Platform.Request.GetQueryStringParameter('k')) !== jtConfig.testKey) {
+                return { ok: false, error: 'Access denied.' };
+            }
+            var testToken = jtFetchToken(
+                { grant_type: 'client_credentials', account_id: jtConfig.mid },
+                jtConfig.s2sClientId,
+                jtConfig.s2sClientSecret
+            );
+            return { ok: true, session: jtSessionCreate('test', testToken, 'test mode') };
+        }
+        if (!jtConfig.webClientId || !jtConfig.webClientSecret) {
+            return { ok: false, error: 'Login is not configured.' };
+        }
+        var pageUrl = jtPageUrl();
+        var code = jtString(Platform.Request.GetQueryStringParameter('code'));
+        if (!code) {
+            if (jtString(Platform.Request.GetQueryStringParameter('error'))) {
+                return { ok: false, error: 'Login was refused by Marketing Cloud.' };
+            }
+            var newState = Platform.Function.GUID();
+            Platform.Response.SetCookie('jt_state', newState, new Date(jtNow() + 600000), true);
+            return {
+                redirect:
+                    jtAuthBase +
+                    '/v2/authorize?response_type=code&client_id=' +
+                    encodeURIComponent(jtConfig.webClientId) +
+                    '&redirect_uri=' +
+                    encodeURIComponent(pageUrl) +
+                    '&state=' +
+                    newState
+            };
+        }
+        var state = jtString(Platform.Request.GetQueryStringParameter('state'));
+        var expected = jtString(Platform.Request.GetCookieValue('jt_state'));
+        Platform.Response.SetCookie('jt_state', '', new Date(2000, 0, 1), true);
+        if (!state || state !== expected) {
+            return { ok: false, error: 'Login state mismatch. Open the page again.' };
+        }
+        var webToken = jtFetchToken(
+            { grant_type: 'authorization_code', code: code, redirect_uri: pageUrl, account_id: jtConfig.mid },
+            jtConfig.webClientId,
+            jtConfig.webClientSecret
+        );
+        /*
+         * the token must belong to the business unit of this page: rows are read in the page's business unit
+         */
+        var info = jtHttp('GET', jtAuthBase + '/v2/userinfo', jtString(webToken.access_token));
+        var parsed = info.status == 200 ? Platform.Function.ParseJSON(info.text + '') : undefined;
+        if (!parsed || !parsed.user || !parsed.organization) {
+            return { ok: false, error: 'Login failed: user details could not be read.' };
+        }
+        if (jtString(parsed.organization.member_id) !== jtConfig.mid) {
+            return {
+                ok: false,
+                error:
+                    'Login failed: Marketing Cloud gave no access to the business unit of this page (MID ' +
+                    jtConfig.mid +
+                    ').'
+            };
+        }
+        jtSessionCreate('web', webToken, jtString(parsed.user.name));
+        return { redirect: pageUrl };
+    }
+
+    /*
+     * ---------- cache (optional data extension) ----------
+     */
+
+    /* A value is stored as JSON, cut into pieces that fit a text field of 4000 characters.
+       Row "<name>#n" holds the number of pieces, rows "<name>#0", "<name>#1", ... the pieces. */
+    var jtCachePiece = 3500;
+
+    /**
+     * Reads a value from the cache data extension.
+     * @param {string} name name of the cached value
+     * @returns {object|undefined} the stored value, or nothing when it is missing, too old or there is no cache
+     */
+    function jtCacheGet(name) {
+        try {
+            var head = Platform.Function.LookupRows(jtConfig.cacheDe, 'cacheKey', name + '#n');
+            if (!(head && head.length > 0) || Number(jtString(head[0].expires)) < jtNow()) {
+                return undefined;
+            }
+            var pieces = Number(jtString(head[0].payload));
+            var text = '';
+            for (var index = 0; index < pieces; index++) {
+                var row = Platform.Function.LookupRows(jtConfig.cacheDe, 'cacheKey', name + '#' + index);
+                if (!(row && row.length > 0)) {
+                    return undefined;
+                }
+                text += jtString(row[0].payload);
+            }
+            return Platform.Function.ParseJSON(text + '');
+        } catch (cacheError) {
+            /*
+             * no cache data extension: read live
+             */
+            return undefined;
+        }
+    }
+
+    /**
+     * Stores a value in the cache data extension. Does nothing when that data extension is missing.
+     * @param {string} name name of the cached value
+     * @param {object} value the value to store; it is saved as JSON
+     */
+    function jtCacheSet(name, value) {
+        try {
+            var text = Platform.Function.Stringify(value);
+            var expires = '' + (jtNow() + jtConfig.cacheMinutes * 60000);
+            var pieces = 0;
+            for (var at = 0, textLength = text.length; at < textLength; at += jtCachePiece) {
+                Platform.Function.UpsertData(
+                    jtConfig.cacheDe,
+                    ['cacheKey'],
+                    [name + '#' + pieces],
+                    ['payload', 'expires'],
+                    [text.substring(at, at + jtCachePiece), expires]
+                );
+                pieces++;
+            }
+            Platform.Function.UpsertData(
+                jtConfig.cacheDe,
+                ['cacheKey'],
+                [name + '#n'],
+                ['payload', 'expires'],
+                ['' + pieces, expires]
+            );
+        } catch (cacheError) {
+            /*
+             * no cache data extension: nothing to store
+             */
+        }
+    }
+
+    /*
+     * ---------- data helpers ----------
+     */
+
+    /**
+     * Gives the WSProxy object for SOAP calls in the business unit of this page. It is created
+     * on first use and then used again.
+     * @returns {object} the WSProxy object
+     */
+    function jtGetProxy() {
+        if (!jtShared.proxy) {
+            jtShared.proxy = new Script.Util.WSProxy();
+            jtShared.proxy.setClientId({ ID: Number(jtConfig.mid) });
+        }
+        return jtShared.proxy;
+    }
+
+    /**
+     * Makes a field name easy to compare: lower case, and only letters and digits stay.
+     * @param {string} name the field name
+     * @returns {string} the simplified name
+     */
+    function jtNormName(name) {
+        return jtString(name)
+            .toLowerCase()
+            .replace(/[^a-z0-9]/g, '');
+    }
+
+    /**
+     * Finds the first field whose name matches one of the given names. Earlier names win.
+     * @param {object[]} fields fields of a data extension, each with a name
+     * @param {string[]} names simplified names to look for (see jtNormName)
+     * @returns {string} the real name of the field, or an empty text when none matches
+     */
+    function jtPickField(fields, names) {
+        var fieldIndex, nameIndex;
+        var nameCount = names.length;
+        var fieldCount = fields.length;
+        for (nameIndex = 0; nameIndex < nameCount; nameIndex++) {
+            for (fieldIndex = 0; fieldIndex < fieldCount; fieldIndex++) {
+                /*
+                 * fields of Salesforce entry events are named "Object:Relation:Field"
+                 */
+                var full = jtString(fields[fieldIndex].name);
+                if (
+                    jtNormName(full) == names[nameIndex] ||
+                    jtNormName(full.substring(full.lastIndexOf(':') + 1)) == names[nameIndex]
+                ) {
+                    return fields[fieldIndex].name;
+                }
+            }
+        }
+        return '';
+    }
+
+    /**
+     * Reads name, key and fields of a data extension. It also finds the fields that hold the
+     * contact key, the email address and the first and last name.
+     * @param {string} objectId ObjectID of the data extension
+     * @returns {object|null} the details, or null when the data extension is not found
+     */
+    function jtDeMeta(objectId) {
+        var proxy = jtGetProxy();
+        var response = proxy.retrieve(
+            'DataExtension',
+            ['Name', 'CustomerKey', 'ObjectID', 'IsSendable', 'SendableDataExtensionField.Name'],
+            { Property: 'ObjectID', SimpleOperator: 'equals', Value: objectId }
+        );
+        if (!(response && response.Results && response.Results.length > 0)) {
+            return undefined;
+        }
+        var de = response.Results[0];
+        var meta = {
+            name: jtString(de.Name),
+            key: jtString(de.CustomerKey),
+            fields: [],
+            keyField: '',
+            emailField: '',
+            firstNameField: '',
+            lastNameField: ''
+        };
+        var fieldResponse = proxy.retrieve('DataExtensionField', ['Name', 'FieldType', 'Ordinal'], {
+            Property: 'DataExtension.CustomerKey',
+            SimpleOperator: 'equals',
+            Value: meta.key
+        });
+        var index, count;
+        var list = fieldResponse && fieldResponse.Results ? fieldResponse.Results : [];
+        for (index = 0, count = list.length; index < count; index++) {
+            meta.fields.push({
+                name: jtString(list[index].Name),
+                type: jtString(list[index].FieldType),
+                ordinal: Number(jtString(list[index].Ordinal))
+            });
+        }
+        meta.fields.sort(function (a, b) {
+            return a.ordinal - b.ordinal;
+        });
+        if (de.SendableDataExtensionField) {
+            meta.keyField = jtString(de.SendableDataExtensionField.Name);
+        }
+        if (!meta.keyField) {
+            meta.keyField = jtPickField(meta.fields, ['subscriberkey', 'contactkey', 'contactid', 'subscriberid']);
+        }
+        for (index = 0, count = meta.fields.length; index < count; index++) {
+            if (meta.fields[index].type == 'EmailAddress') {
+                meta.emailField = meta.fields[index].name;
+                break;
+            }
+        }
+        if (!meta.emailField) {
+            meta.emailField = jtPickField(meta.fields, ['emailaddress', 'email', 'mail']);
+        }
+        meta.firstNameField = jtPickField(meta.fields, ['firstname', 'vorname', 'givenname', 'fname']);
+        meta.lastNameField = jtPickField(meta.fields, ['lastname', 'nachname', 'surname', 'familyname', 'lname']);
+        return meta;
+    }
+
+    /**
+     * Reads one CSV field that is wrapped in double quotes. Two double quotes in a row stand
+     * for one double quote inside the field.
+     * @param {string} text the whole CSV text
+     * @param {number} start position right after the opening double quote
+     * @returns {object} field (the text of the field) and next (position right after the closing double quote)
+     */
+    function jtCsvQuoted(text, start) {
+        var field = '';
+        var index = start;
+        var quote;
+        while (true) {
+            quote = text.indexOf('"', index);
+            if (quote < 0) {
+                field += text.substring(index);
+                return { field: field, next: text.length };
+            }
+            field += text.substring(index, quote);
+            if (text.charAt(quote + 1) == '"') {
+                field += '"';
+                index = quote + 2;
+            } else {
+                return { field: field, next: quote + 1 };
+            }
+        }
+    }
+
+    /**
+     * Splits CSV text into rows and fields. Fields in double quotes may hold commas and line breaks.
+     * @param {string} text the CSV text
+     * @returns {string[][]} the rows, each a list of field texts
+     */
+    function jtCsv(text) {
+        var rows = [];
+        var row = [];
+        var index = 0;
+        var n = text.length;
+        var field, quoted, comma, newline, end, next;
+        while (index < n) {
+            if (text.charAt(index) == '"') {
+                quoted = jtCsvQuoted(text, index + 1);
+                field = quoted.field;
+                index = quoted.next;
+            } else {
+                comma = text.indexOf(',', index);
+                newline = text.indexOf('\n', index);
+                end = n;
+                if (comma >= 0 && comma < end) {
+                    end = comma;
+                }
+                if (newline >= 0 && newline < end) {
+                    end = newline;
+                }
+                field = text.substring(index, end);
+                if (field.length > 0 && field.charAt(field.length - 1) == '\r') {
+                    field = field.substring(0, field.length - 1);
+                }
+                index = end;
+            }
+            row.push(field);
+            next = text.charAt(index);
+            if (next == ',') {
+                index++;
+                if (index >= n) {
+                    row.push('');
+                }
+                continue;
+            }
+            if (next == '\r') {
+                index++;
+            }
+            if (text.charAt(index) == '\n') {
+                index++;
+            }
+            rows.push(row);
+            row = [];
+        }
+        if (row.length > 0) {
+            rows.push(row);
+        }
+        return rows;
+    }
+
+    /*
+     * ---------- actions (one small unit of work each; the browser drives the loops) ----------
+     */
+
+    /**
+     * Action "journeys": reads one page of running journeys.
+     * @param {object} session the session of the user
+     * @param {object} p payload from the browser: page (page number), fresh (true skips the cache)
+     * @returns {object} page, count (number of all journeys), items (the journeys of this page), ageSeconds (how long ago they were read) and keptMinutes (how long the cache keeps them)
+     */
+    function jtActionJourneys(session, p) {
+        var page = Number(p.page) || 1;
+        var cached = p.fresh ? undefined : jtCacheGet('journeys:' + page);
+        if (cached) {
+            return jtWithAge(cached);
+        }
+        var response = jtRest(
+            session,
+            'GET',
+            '/interaction/v1/interactions?status=Published&mostRecentVersionOnly=false&$pageSize=50&$page=' + page
+        );
+        if (response.status != 200 || !response.data) {
+            throw jtFail('Journey list', response);
+        }
+        var items = response.data.items || [];
+        var out = [];
+        for (var index = 0, count = items.length; index < count; index++) {
+            out.push({
+                id: jtString(items[index].id),
+                key: jtString(items[index].key),
+                name: jtString(items[index].name),
+                version: Number(items[index].version),
+                type: jtString(items[index].definitionType)
+            });
+        }
+        var result = { page: page, count: Number(response.data.count), items: out, readAt: jtNow() };
+        jtCacheSet('journeys:' + page, result);
+        return jtWithAge(result);
+    }
+
+    /**
+     * Adds to an answer how old its data is, so the page can tell the user.
+     * @param {object} value an answer with readAt, the time (in ms) it was read from Marketing Cloud
+     * @returns {object} the same answer with ageSeconds and keptMinutes
+     */
+    function jtWithAge(value) {
+        value.ageSeconds = value.readAt ? Math.floor((jtNow() - value.readAt) / 1000) : 0;
+        value.keptMinutes = jtConfig.cacheMinutes;
+        return value;
+    }
+
+    /**
+     * Action "journey": gives one journey with its email activities, its entry source, the data
+     * extension of that entry source and its version ids. Uses the cache when it can.
+     * @param {object} session the session of the user
+     * @param {object} p payload from the browser: key, version, withVersions (true adds older versions), fresh (true skips the cache)
+     * @returns {object} the journey (see jtReadJourney) with ageSeconds and keptMinutes; its data extension also gets the signature sig
+     */
+    function jtActionJourney(session, p) {
+        var out = jtJourney(session, p);
+        jtWithAge(out);
+        /*
+         * the signature belongs to this session, so it is never part of the cached value
+         */
+        if (out.entry && out.entry.de) {
+            out.entry.de.sig = jtSign(session, out.entry.de.key);
+        }
+        return out;
+    }
+
+    /**
+     * Gives one journey (see jtReadJourney), from the cache when it can.
+     * @param {object} session the session of the user
+     * @param {object} p key, version, withVersions (true adds older versions), fresh (true skips the cache)
+     * @returns {object} the journey plus readAt, the time (in ms) it was read from Marketing Cloud
+     */
+    function jtJourney(session, p) {
+        /*
+         * "journey2": values cached under the older name "journey" have no send ids
+         */
+        var cacheName = 'journey2:' + jtString(p.key) + ':' + Number(p.version) + ':' + (p.withVersions ? 1 : 0);
+        var out = p.fresh ? undefined : jtCacheGet(cacheName);
+        if (!out) {
+            out = jtReadJourney(session, p);
+            out.readAt = jtNow();
+            jtCacheSet(cacheName, out);
+        }
+        return out;
+    }
+
+    /**
+     * Lists the email activities of one journey version and notes the triggered send of each.
+     * @param {object} journey a journey version as REST returns it with extras=activities
+     * @param {object[]} sends list that gets one entry per triggered send: id and name (of the activity)
+     * @returns {object[]} the email activities: id, name and triggeredSendId
+     */
+    function jtEmails(journey, sends) {
+        var emails = [];
+        var acts = journey.activities || [];
+        for (var index = 0, count = acts.length; index < count; index++) {
+            if (jtString(acts[index].type).toUpperCase() != 'EMAILV2') {
+                continue;
+            }
+            var sendId = acts[index].configurationArguments
+                ? jtString(acts[index].configurationArguments.triggeredSendId).toLowerCase()
+                : '';
+            var name = jtString(acts[index].name);
+            emails.push({ id: jtString(acts[index].id), name: name, triggeredSendId: sendId });
+            if (sendId) {
+                sends.push({ id: sendId, name: name });
+            }
+        }
+        return emails;
+    }
+
+    /**
+     * Reads one journey over REST: its email activities, its entry source, the data extension
+     * of that entry source and its version ids.
+     * @param {object} session the session of the user
+     * @param {object} p payload from the browser: key, version, withVersions (true adds older versions)
+     * @returns {object} id, key, name, version, versionIds, emails, sends (triggered send id and activity name of every email, older versions included), entryType and entry
+     */
+    function jtReadJourney(session, p) {
+        var path = '/interaction/v1/interactions/key:' + encodeURIComponent(jtString(p.key));
+        /*
+         * read the running version: the newest version of a journey can be a draft
+         */
+        var response = jtRest(session, 'GET', path + '?extras=activities&versionNumber=' + Number(p.version));
+        if (response.status != 200 || !response.data) {
+            throw jtFail('Journey read', response);
+        }
+        var journey = response.data;
+        var out = {
+            id: jtString(journey.id),
+            key: jtString(journey.key),
+            name: jtString(journey.name),
+            version: Number(journey.version),
+            /*
+             * journey history names a journey version by its definitionId; id is the same for all versions
+             */
+            versionIds: [jtString(journey.definitionId)],
+            emails: [],
+            /*
+             * every version of a journey has its own triggered sends; a skipped send names only that id
+             */
+            sends: [],
+            entryType: ''
+        };
+        out.emails = jtEmails(journey, out.sends);
+        var trigger = journey.triggers && journey.triggers.length > 0 ? journey.triggers[0] : undefined;
+        var eventKey = '';
+        if (trigger) {
+            out.entryType = jtString(trigger.type);
+            if (trigger.metaData) {
+                eventKey = jtString(trigger.metaData.eventDefinitionKey);
+            }
+        }
+        if (eventKey) {
+            var eventResponse = jtRest(
+                session,
+                'GET',
+                '/interaction/v1/eventDefinitions/key:' + encodeURIComponent(eventKey)
+            );
+            if (eventResponse.status == 200 && eventResponse.data) {
+                out.entry = {
+                    eventKey: eventKey,
+                    eventName: jtString(eventResponse.data.name),
+                    eventType: jtString(eventResponse.data.type),
+                    deName: jtString(eventResponse.data.dataExtensionName)
+                };
+                if (eventResponse.data.dataExtensionId) {
+                    out.entry.de = jtDeMeta(jtString(eventResponse.data.dataExtensionId));
+                }
+            }
+        }
+        if (p.withVersions) {
+            var oldest = out.version - jtConfig.maxVersions + 1;
+            if (oldest < 1) {
+                oldest = 1;
+            }
+            for (var versionNumber = out.version - 1; versionNumber >= oldest; versionNumber--) {
+                var older = jtRest(session, 'GET', path + '?extras=activities&versionNumber=' + versionNumber);
+                if (older.status == 200 && older.data && older.data.definitionId) {
+                    out.versionIds.push(jtString(older.data.definitionId));
+                    jtEmails(older.data, out.sends);
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Action "rows": reads one batch of data extension rows. It can filter by one field (one
+     * value or a list of values) or continue an earlier batch.
+     * @param {object} session the session of the user
+     * @param {object} p payload from the browser: deKey, sig (signature from the journey action), cols (field names), field and values (filter), requestId (continues a batch)
+     * @returns {object} rows, more (true when another batch waits) and requestId (to continue with)
+     */
+    function jtActionRows(session, p) {
+        /*
+         * only data extensions that the journey action handed to this session can be read
+         */
+        if (!session.secret || !p.sig || jtString(p.sig) !== jtSign(session, jtString(p.deKey))) {
+            throw new Error('This data extension was not opened through a journey.');
+        }
+        return jtReadRows(jtString(p.deKey), p.cols, p.field, p.values, p.requestId);
+    }
+
+    /**
+     * Builds the SOAP filter "the field holds one of these values".
+     * @param {string} property name of the field or property
+     * @param {string[]} values the values to look for; at least one
+     * @returns {object} the filter for WSProxy
+     */
+    function jtListFilter(property, values) {
+        if (values.length > 1) {
+            return { Property: property, SimpleOperator: 'IN', Value: values };
+        }
+        return { Property: property, SimpleOperator: 'equals', Value: values[0] };
+    }
+
+    /**
+     * Reads one batch of data extension rows (up to 2,500). It can filter by one field (one
+     * value or a list of values) or continue an earlier batch.
+     * @param {string} deKey external key of the data extension
+     * @param {string[]} cols names of the fields to read
+     * @param {string} [field] name of the field to filter by
+     * @param {string[]} [values] values to look for in that field
+     * @param {string} [requestId] continues the batch with this id
+     * @returns {object} rows, more (true when another batch waits) and requestId (to continue with)
+     */
+    function jtReadRows(deKey, cols, field, values, requestId) {
+        var proxy = jtGetProxy();
+        var objectType = 'DataExtensionObject[' + deKey + ']';
+        var response;
+        if (requestId) {
+            /*
+             * getNextBatch fails for long data extension keys ("Data extension does not exist: <key cut off>")
+             */
+            response = proxy.retrieve(
+                objectType,
+                cols,
+                // eslint-disable-next-line unicorn/no-null -- WSProxy takes null for "no filter"; the argument cannot be left out because two more follow
+                null,
+                { BatchSize: 2500 },
+                { ContinueRequest: jtString(requestId) }
+            );
+        } else if (field && values && values.length > 0) {
+            response = proxy.retrieve(objectType, cols, jtListFilter(jtString(field), values));
+        } else {
+            response = proxy.retrieve(objectType, cols);
+        }
+        if (!response || (jtString(response.Status) != 'OK' && jtString(response.Status) != 'MoreDataAvailable')) {
+            throw new Error('Row read failed: ' + (response ? jtString(response.Status) : 'no response'));
+        }
+        var rows = [];
+        var list = response.Results || [];
+        for (var index = 0, count = list.length; index < count; index++) {
+            var properties = list[index].Properties || [];
+            var row = {};
+            for (var k = 0, propertyCount = properties.length; k < propertyCount; k++) {
+                row[jtString(properties[k].Name)] = jtString(properties[k].Value);
+            }
+            rows.push(row);
+        }
+        return { rows: rows, more: response.HasMoreRows ? true : false, requestId: jtString(response.RequestID) };
+    }
+
+    /**
+     * Writes a time the way SOAP filters read it: as the clock time of the Marketing Cloud
+     * servers (UTC-6, the time zone this script runs in), without a time zone. A "Z" at the end
+     * of a filter value is not applied.
+     * @param {number} time milliseconds since 1 January 1970
+     * @returns {string} for example 2026-01-31T18:00:00
+     */
+    function jtSoapTime(time) {
+        var date = new Date(time);
+        var parts = [
+            date.getFullYear(),
+            date.getMonth() + 1,
+            date.getDate(),
+            date.getHours(),
+            date.getMinutes(),
+            date.getSeconds()
+        ];
+        for (var index = 1; index < 6; index++) {
+            parts[index] = (parts[index] < 10 ? '0' : '') + parts[index];
+        }
+        return parts[0] + '-' + parts[1] + '-' + parts[2] + 'T' + parts[3] + ':' + parts[4] + ':' + parts[5];
+    }
+
+    /* One request reads skipped sends for at most this long (ms) and then hands the rest to the
+       next request. A CloudPage request may run for about 30 seconds. */
+    var jtNotSentBudget = 12000;
+
+    /**
+     * Action "notSent": reads the skipped email sends of one journey (SOAP object NotSentEvent:
+     * held, unsubscribed, build error ...) and counts them per contact and email activity.
+     * Marketing Cloud stores every send attempt as its own row and gives no reason.
+     * The triggered sends to look for come from the journey itself, never from the browser.
+     * @param {object} session the session of the user
+     * @param {object} p payload from the browser: key and version of the journey, activity (name of one email activity, empty for all), from and to (times in ms since 1 January 1970; from is part of the range, to is not), requestId (continues an earlier answer). For tests only: batch (rows per SOAP batch, 1 to 2500) and budgetMs (a shorter time budget)
+     * @returns {object} items (per contact and activity: key, activity, attempts, first and last (times in ms) and sendIds (job ids of the sends)), rows (send attempts read), more (true when rows are left), requestId (to continue with) and hasReasons (true when a Not Sent data extension is configured). With hasReasons also keysPerSig and keySigs: the contacts of this answer, in the order they first appear in items, cut into groups of keysPerSig, with one signature per group for the action "notSentReasons"
+     */
+    function jtActionNotSent(session, p) {
+        /*
+         * the time budget starts here, so reading the journey counts too
+         */
+        var started = jtNow();
+        var from = Number(p.from);
+        var to = Number(p.to);
+        if (!(from > 0 && to > from)) {
+            throw new Error('Invalid date range');
+        }
+        var journey = jtJourney(session, { key: p.key, version: p.version, withVersions: true });
+        var activity = jtString(p.activity);
+        var sends = journey.sends || [];
+        var nameBySend = {};
+        var sendIds = [];
+        var index, count;
+        for (index = 0, count = sends.length; index < count; index++) {
+            if (activity && jtString(sends[index].name) != activity) {
+                continue;
+            }
+            /*
+             * a triggered send that two versions share is asked for once
+             */
+            if (!nameBySend['s' + jtString(sends[index].id)]) {
+                /*
+                 * the newest version comes first in the list, so its name of the activity is kept
+                 */
+                nameBySend['s' + jtString(sends[index].id)] = jtString(sends[index].name);
+                sendIds.push(jtString(sends[index].id));
+            }
+        }
+        var out = { items: [], rows: 0, more: false, requestId: '', hasReasons: jtConfig.notSentDe ? true : false };
+        if (sendIds.length === 0) {
+            return out;
+        }
+        var filter = {
+            LeftOperand: jtListFilter('TriggeredSendDefinitionObjectID', sendIds),
+            LogicalOperator: 'AND',
+            RightOperand: {
+                LeftOperand: { Property: 'EventDate', SimpleOperator: 'greaterThanOrEqual', Value: jtSoapTime(from) },
+                LogicalOperator: 'AND',
+                RightOperand: { Property: 'EventDate', SimpleOperator: 'lessThan', Value: jtSoapTime(to) }
+            }
+        };
+        var cols = ['SendID', 'SubscriberKey', 'EventDate', 'BatchID', 'TriggeredSendDefinitionObjectID'];
+        var batch = Math.floor(Number(p.batch)) || 2500;
+        var options = { BatchSize: Math.max(1, Math.min(batch, 2500)) };
+        var budget = Math.min(Number(p.budgetMs) || jtNotSentBudget, jtNotSentBudget);
+        var proxy = jtGetProxy();
+        var requestId = jtString(p.requestId);
+        /*
+         * position of each contact + activity in out.items
+         */
+        var at = {};
+        /*
+         * the contacts of this answer, each once, in the order they first appear
+         */
+        var keys = [];
+        var seenKey = {};
+        var response, list, row, name, slot, item, sendId, eventTime;
+        do {
+            response = requestId
+                ? proxy.retrieve(
+                      'NotSentEvent',
+                      cols,
+                      // eslint-disable-next-line unicorn/no-null -- WSProxy takes null for "no filter"; the argument cannot be left out because two more follow
+                      null,
+                      options,
+                      { ContinueRequest: requestId }
+                  )
+                : proxy.retrieve('NotSentEvent', cols, filter, options, {});
+            if (!response || (jtString(response.Status) != 'OK' && jtString(response.Status) != 'MoreDataAvailable')) {
+                throw new Error('Not sent read failed: ' + (response ? jtString(response.Status) : 'no response'));
+            }
+            list = response.Results || [];
+            for (index = 0, count = list.length; index < count; index++) {
+                row = list[index];
+                name = nameBySend['s' + jtString(row.TriggeredSendDefinitionObjectID).toLowerCase()] || '';
+                slot = 'k' + jtString(row.SubscriberKey) + '\n' + name;
+                /*
+                 * WSProxy gives EventDate as a date object
+                 */
+                eventTime = row.EventDate.getTime();
+                sendId = jtString(row.SendID);
+                if (!seenKey['k' + jtString(row.SubscriberKey)]) {
+                    seenKey['k' + jtString(row.SubscriberKey)] = true;
+                    keys.push(jtString(row.SubscriberKey));
+                }
+                if (at[slot] === undefined) {
+                    at[slot] = out.items.length;
+                    out.items.push({
+                        key: jtString(row.SubscriberKey),
+                        activity: name,
+                        attempts: 0,
+                        first: eventTime,
+                        last: eventTime,
+                        sendIds: []
+                    });
+                }
+                item = out.items[at[slot]];
+                item.attempts++;
+                if (eventTime < item.first) {
+                    item.first = eventTime;
+                }
+                if (eventTime > item.last) {
+                    item.last = eventTime;
+                }
+                if ((',' + item.sendIds.join(',') + ',').indexOf(',' + sendId + ',') < 0) {
+                    item.sendIds.push(sendId);
+                }
+            }
+            out.rows += list.length;
+            requestId = response.HasMoreRows ? jtString(response.RequestID) : '';
+        } while (requestId && jtNow() - started < budget);
+        out.more = requestId ? true : false;
+        out.requestId = requestId;
+        if (out.hasReasons) {
+            /*
+             * reasons can only be asked for the contacts of this answer: each group of keys gets a signature
+             */
+            out.keysPerSig = jtReasonKeys;
+            out.keySigs = [];
+            for (index = 0, count = keys.length; index < count; index += jtReasonKeys) {
+                out.keySigs.push(jtSignKeys(session, keys.slice(index, index + jtReasonKeys)));
+            }
+        }
+        return out;
+    }
+
+    /*
+     * Number of contacts in one lookup of reasons (see jtActionNotSentReasons).
+     */
+    var jtReasonKeys = 50;
+
+    /**
+     * Builds the signature that ties a list of subscriber keys to this session (see
+     * jtActionNotSent and jtActionNotSentReasons).
+     * @param {object} session the session of the user
+     * @param {string[]} keys the subscriber keys, in the order they are sent
+     * @returns {string} SHA-256 hash of the session secret and the keys
+     */
+    function jtSignKeys(session, keys) {
+        var text = [];
+        for (var index = 0, count = keys.length; index < count; index++) {
+            text.push(jtString(keys[index]));
+        }
+        /*
+         * the line breaks keep this apart from the signature of a data extension key
+         */
+        return jtSign(session, 'notSent\n' + text.join('\n'));
+    }
+
+    /**
+     * Action "notSentReasons": reads one batch of rows of the Not Sent data extension (see
+     * jtConfig.notSentDe) for a list of contacts. The browser picks the reason from them.
+     * Only a group of contacts that the action "notSent" handed to this session can be asked for.
+     * @param {object} session the session of the user
+     * @param {object} p payload from the browser: keys (subscriber keys of one group, unchanged and in the same order), sig (signature of that group from the action "notSent"), requestId (continues a batch)
+     * @returns {object} rows (SubscriberKey, SendID, EventDate and Reason), more (true when another batch waits) and requestId (to continue with)
+     */
+    function jtActionNotSentReasons(session, p) {
+        if (!jtConfig.notSentDe || !(p.keys && p.keys.length > 0)) {
+            return { rows: [], more: false, requestId: '' };
+        }
+        if (!session.secret || !p.sig || jtString(p.sig) !== jtSignKeys(session, p.keys)) {
+            throw new Error('These contacts were not found as skipped sends of a journey.');
+        }
+        return jtReadRows(
+            jtConfig.notSentDe,
+            ['SubscriberKey', 'SendID', 'EventDate', 'Reason'],
+            'SubscriberKey',
+            p.keys,
+            p.requestId
+        );
+    }
+
+    /**
+     * Action "history": reads one slice of journey history. Marketing Cloud keeps the last 30 days.
+     * @param {object} session the session of the user
+     * @param {object} p payload from the browser: columns (comma-separated list), start, end and the optional filter lists definitionIds, contactKeys, activityTypes and statuses
+     * @returns {object} columns (the header row) and rows (the data rows)
+     */
+    function jtActionHistory(session, p) {
+        var columns = jtString(p.columns);
+        if (!columns || columns.replace(/[A-Za-z.,]/g, '') != '') {
+            throw new Error('Invalid column list');
+        }
+        var body = { start: jtString(p.start), end: jtString(p.end) };
+        var names = ['definitionIds', 'contactKeys', 'activityTypes', 'statuses'];
+        for (var index = 0, count = names.length; index < count; index++) {
+            if (p[names[index]] && p[names[index]].length > 0) {
+                body[names[index]] = p[names[index]];
+            }
+        }
+        var response = jtHttp(
+            'POST',
+            jtRestBase + '/interaction/v1/interactions/journeyhistory/download?format=csv&columns=' + columns,
+            session.token,
+            Platform.Function.Stringify(body),
+            'x-direct-pipe',
+            'true'
+        );
+        if (response.status != 200) {
+            if (response.status == 429) {
+                throw jtFail('Journey history', response);
+            }
+            throw new Error(
+                'Journey history failed with status ' + response.status + ': ' + response.text.substring(0, 300)
+            );
+        }
+        var table = jtCsv(response.text);
+        var header = table.length > 0 ? table.shift() : [];
+        return { columns: header, rows: table };
+    }
+
+    /**
+     * Entry point of every Journey Tools page. It answers a background request (form field
+     * "action") with JSON, or it prepares the HTML page.
+     */
+    function jtRun() {
+        var action = jtString(Platform.Request.GetFormField('action'));
+        var auth;
+        try {
+            auth = jtAuth(action ? true : false);
+        } catch (authError) {
+            auth = { ok: false, error: jtString(authError.message || authError) };
+        }
+        if (action) {
+            Platform.Variable.SetValue('@jtSkipHtml', '1');
+            var out;
+            if (!auth.ok) {
+                out = { ok: false, relogin: true, error: auth.error };
+            } else if (jtString(Platform.Request.GetFormField('csrf')) === auth.session.csrf) {
+                try {
+                    var p = Platform.Function.ParseJSON(jtString(Platform.Request.GetFormField('payload')) + '') || {};
+                    if (action == 'journeys') {
+                        out = { ok: true, data: jtActionJourneys(auth.session, p) };
+                    } else if (action == 'journey') {
+                        out = { ok: true, data: jtActionJourney(auth.session, p) };
+                    } else if (action == 'rows') {
+                        out = { ok: true, data: jtActionRows(auth.session, p) };
+                    } else if (action == 'history') {
+                        out = { ok: true, data: jtActionHistory(auth.session, p) };
+                    } else if (action == 'notSent') {
+                        out = { ok: true, data: jtActionNotSent(auth.session, p) };
+                    } else if (action == 'notSentReasons') {
+                        out = { ok: true, data: jtActionNotSentReasons(auth.session, p) };
+                    } else {
+                        out = { ok: false, error: 'Unknown action' };
+                    }
+                } catch (actionError) {
+                    out = { ok: false, error: jtString(actionError.message || actionError) };
+                }
+            } else {
+                out = { ok: false, error: 'Invalid request token. Reload the page.' };
+            }
+            Platform.Response.Write('@@JT_BEGIN@@' + Platform.Function.Stringify(out) + '@@JT_END@@');
+            return;
+        }
+        if (auth.redirect) {
+            /*
+             * outside of any try block: a redirect inside try ends up in its catch
+             */
+            Platform.Variable.SetValue('@jtSkipHtml', '1');
+            Platform.Response.Redirect(auth.redirect, false);
+            return;
+        }
+        if (!auth.ok) {
+            Platform.Variable.SetValue('@jtSkipHtml', '1');
+            Platform.Response.Write(
+                '<!doctype html><title>Journey Tools</title><p>' + jtString(auth.error).replace(/[<>&"']/g, '') + '</p>'
+            );
+            return;
+        }
+        Platform.Variable.SetValue('@jtCsrf', auth.session.csrf);
+        Platform.Variable.SetValue('@jtUser', auth.session.userName.replace(/[<>&"']/g, ''));
+        Platform.Variable.SetValue('@jtTestMode', jtConfig.testMode ? '1' : '0');
+    }
+</script>
+<script runat="server">
+    jtRun();
+</script>
+%%[
+    if @jtSkipHtml != '1' then
+]%%<!doctype html>
+<html lang="en" data-jt-csrf="%%= v(@jtCsrf) =%%">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="robots" content="noindex, nofollow" />
+        <title>Journey lookup</title>
+<style>
+    :root {
+        --jt-ink: #16325c;
+        --jt-muted: #54698d;
+        --jt-line: #d8dde6;
+        --jt-bg: #f4f6f9;
+        --jt-accent: #0070d2;
+        --jt-warn: #c23934;
+    }
+    * {
+        box-sizing: border-box;
+    }
+    body {
+        margin: 0;
+        font:
+            14px/1.45 -apple-system,
+            'Segoe UI',
+            Roboto,
+            Helvetica,
+            Arial,
+            sans-serif;
+        color: var(--jt-ink);
+        background: var(--jt-bg);
+    }
+    header {
+        display: flex;
+        align-items: baseline;
+        gap: 16px;
+        padding: 14px 20px;
+        background: #fff;
+        border-bottom: 1px solid var(--jt-line);
+    }
+    header h1 {
+        margin: 0;
+        font-size: 18px;
+    }
+    header .jt-user {
+        margin-left: auto;
+        color: var(--jt-muted);
+    }
+    .jt-banner {
+        padding: 8px 20px;
+        background: var(--jt-warn);
+        color: #fff;
+        font-weight: 600;
+    }
+    main {
+        padding: 20px;
+    }
+    .jt-tabs {
+        display: flex;
+        gap: 4px;
+        margin-bottom: 16px;
+    }
+    .jt-tabs button {
+        border: 1px solid var(--jt-line);
+        background: #fff;
+        color: var(--jt-ink);
+        padding: 8px 16px;
+        border-radius: 4px;
+        cursor: pointer;
+        font: inherit;
+    }
+    .jt-tabs button[aria-selected='true'] {
+        background: var(--jt-accent);
+        border-color: var(--jt-accent);
+        color: #fff;
+    }
+    .jt-form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: flex-end;
+        padding: 16px;
+        background: #fff;
+        border: 1px solid var(--jt-line);
+        border-radius: 4px;
+    }
+    .jt-form label {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 12px;
+        color: var(--jt-muted);
+    }
+    .jt-form input,
+    .jt-form select {
+        font: inherit;
+        padding: 7px 8px;
+        border: 1px solid var(--jt-line);
+        border-radius: 4px;
+        min-width: 220px;
+        background: #fff;
+        color: var(--jt-ink);
+    }
+    button.jt-go,
+    button.jt-plain {
+        font: inherit;
+        padding: 8px 16px;
+        border-radius: 4px;
+        cursor: pointer;
+        border: 1px solid var(--jt-accent);
+        background: var(--jt-accent);
+        color: #fff;
+    }
+    button.jt-plain {
+        background: #fff;
+        color: var(--jt-accent);
+    }
+    button:disabled {
+        opacity: 0.5;
+        cursor: default;
+    }
+    .jt-status {
+        margin: 12px 0;
+        color: var(--jt-muted);
+        min-height: 20px;
+    }
+    .jt-status.jt-error {
+        color: var(--jt-warn);
+    }
+    .jt-note {
+        margin: 12px 0;
+        padding: 10px 12px;
+        background: #fff;
+        border-left: 3px solid var(--jt-accent);
+        color: var(--jt-muted);
+    }
+    .jt-tablewrap {
+        overflow-x: auto;
+        background: #fff;
+        border: 1px solid var(--jt-line);
+        border-radius: 4px;
+    }
+    table {
+        border-collapse: collapse;
+        width: 100%;
+    }
+    th,
+    td {
+        text-align: left;
+        padding: 7px 10px;
+        border-bottom: 1px solid var(--jt-line);
+        white-space: nowrap;
+        max-width: 420px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    th {
+        position: sticky;
+        top: 0;
+        background: #fafaf9;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: var(--jt-muted);
+    }
+    .jt-pager {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin: 12px 0;
+    }
+    [hidden] {
+        display: none !important;
+    }
+</style>
+%%=Concat("<", "script>")=%%
+    /* exported JT */
+    /**
+     * Journey Tools: shared browser helpers. Both tool pages use them through this object.
+     */
+    var JT = (function () {
+        const root = document.documentElement;
+        /**
+         * Token the server wrote into the page. It is sent back with every request.
+         */
+        const csrf = root.dataset.jtCsrf;
+        /**
+         * Server actions are sent to the address of this same page.
+         */
+        const endpoint = location.pathname;
+        /**
+         * True after "Reload journey list": the server then skips its cache.
+         */
+        let isFresh = false;
+
+        /**
+         * Calls one server action on this same page and gives back its data.
+         * Status 429 means Marketing Cloud asks for fewer requests. The call then waits as long as it
+         * says (without a wait time, a little longer with each attempt) and tries again, up to five times.
+         * @param {string} action Name of the server action, for example "journeys" or "rows".
+         * @param {object} [payload] Values for the action.
+         * @param {number} [attempt] Number of tries so far. Leave it out when you call this.
+         * @returns {Promise<object>} The data of the answer.
+         */
+        async function call(action, payload, attempt = 0) {
+            try {
+                return await callOnce(action, payload);
+            } catch (error) {
+                const limited = /status 429 \(retry after (\d+) s\)/.exec(error.message);
+                if (!limited || attempt >= 5) {
+                    throw error;
+                }
+                const seconds = Number(limited[1]) || 3 * (attempt + 1);
+                await new Promise(function (resolve) {
+                    setTimeout(resolve, seconds * 1000);
+                });
+                return call(action, payload, attempt + 1);
+            }
+        }
+
+        /**
+         * Sends one request to the server and reads the answer between the two markers.
+         * It does not try again. It reloads the page when the session has ended.
+         * @param {string} action Name of the server action.
+         * @param {object} [payload] Values for the action.
+         * @returns {Promise<object>} The data of the answer.
+         */
+        async function callOnce(action, payload) {
+            if (isFresh && (action === 'journeys' || action === 'journey')) {
+                payload = Object.assign({ fresh: true }, payload);
+            }
+            const body =
+                'action=' +
+                encodeURIComponent(action) +
+                '&csrf=' +
+                encodeURIComponent(csrf) +
+                '&payload=' +
+                encodeURIComponent(JSON.stringify(payload || {}));
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: body
+            });
+            const text = await response.text();
+            const from = text.indexOf('@@JT_BEGIN@@');
+            const to = text.lastIndexOf('@@JT_END@@');
+            if (from === -1 || to === -1) {
+                const silent = new Error('The page did not answer (' + action + '). It may have timed out.');
+                silent.noAnswer = true;
+                throw silent;
+            }
+            const out = JSON.parse(text.slice(from + 12, to));
+            if (out.relogin) {
+                // the session ended: loading the page again starts a new login
+                location.reload();
+                const ended = new Error(out.error || 'Session expired');
+                ended.fatal = true;
+                throw ended;
+            }
+            if (!out.ok) {
+                throw new Error(out.error || 'Request failed');
+            }
+            return out.data;
+        }
+
+        /**
+         * Runs the worker for every item, a few at a time.
+         * @param {Array<unknown>} items Items to work on.
+         * @param {number} limit How many workers run at the same time.
+         * @param {function(unknown): (Promise<unknown>|unknown)} worker Function that handles one item.
+         * @returns {Promise<Array<undefined>>} Resolves when all items are done.
+         */
+        function pool(items, limit, worker) {
+            let index = 0;
+            /**
+             * Takes the next item and works on it, then the item after that, until none is left.
+             * @returns {Promise<void>} Resolves when no items are left.
+             */
+            async function next() {
+                while (index < items.length) {
+                    const item = items[index++];
+                    await worker(item);
+                }
+            }
+            const runners = [];
+            for (let started = 0; started < limit && started < items.length; started++) {
+                runners.push(next());
+            }
+            return Promise.all(runners);
+        }
+
+        /**
+         * Reads the list of running journeys, page by page.
+         * It keeps the newest running version of each journey and sorts the list by name.
+         * @param {function(number, number): void} [onProgress] Called after each page with the number
+         *     of journeys read and the total number.
+         * @returns {Promise<Array<object>>} The journeys, sorted by name. The array also carries
+         *     ageSeconds and keptMinutes (see ageText).
+         */
+        async function allJourneys(onProgress) {
+            const byKey = {};
+            let seen = 0;
+            let ageSeconds = 0; // age of the oldest page of the list
+            let keptMinutes;
+            let page = 1; // page number, starting at 1
+            let data;
+            do {
+                data = await call('journeys', { page: page });
+                page++;
+                seen += data.items.length;
+                ageSeconds = Math.max(ageSeconds, data.ageSeconds || 0);
+                keptMinutes = data.keptMinutes || 0;
+                // the list holds every running version; keep the newest running one per journey
+                for (const item of data.items) {
+                    if (!Object.hasOwn(byKey, item.key) || byKey[item.key].version < item.version) {
+                        byKey[item.key] = item;
+                    }
+                }
+                if (onProgress) {
+                    onProgress(seen, data.count);
+                }
+            } while (data.items.length > 0 && seen < data.count);
+            const list = Object.values(byKey);
+            list.sort(function (a, b) {
+                return a.name.localeCompare(b.name);
+            });
+            list.ageSeconds = ageSeconds;
+            list.keptMinutes = keptMinutes;
+            return list;
+        }
+
+        /**
+         * Reads one slice of the journey history. Each row is an object keyed by column name.
+         * It fails with a clear message when Marketing Cloud hides the contact keys.
+         * @param {object} payload Filters, columns and time range for the "history" action.
+         * @returns {Promise<Array<Record<string, string>>>} The history rows.
+         */
+        async function history(payload) {
+            const data = await call('history', payload);
+            const rows = data.rows.map(function (cells) {
+                const row = {};
+                for (const [index, name] of data.columns.entries()) {
+                    row[name] = cells[index] || '';
+                }
+                return row;
+            });
+            // tested: when the package of the login has no permission to read contacts,
+            // every row comes back with this text in place of the contact key
+            const hidden =
+                rows.length > 0 &&
+                rows.every(function (row) {
+                    return row.ContactKey === 'Contact Unknown';
+                });
+            if (hidden) {
+                throw new Error(
+                    'Marketing Cloud hides the contact keys in the journey history ("Contact Unknown"). The Installed Package of this tool is missing the permission Contacts > List and Subscribers: Read. Add it, then open this page once with ?logout=1 at the end of its address to log in again.'
+                );
+            }
+            return rows;
+        }
+
+        /**
+         * Reads the journey history between two times.
+         * A request that gets no answer (too many rows for one request) is read again in two halves,
+         * down to one hour.
+         * @param {object} payload Filters and columns for the "history" action.
+         * @param {number} from Start time in milliseconds.
+         * @param {number} to End time in milliseconds.
+         * @returns {Promise<Array<Record<string, string>>>} The history rows, newest half first.
+         */
+        async function historyRange(payload, from, to) {
+            const range = { ...payload, start: new Date(from).toISOString(), end: new Date(to).toISOString() };
+            try {
+                return await history(range);
+            } catch (error) {
+                if (error.fatal || !error.noAnswer || to - from <= 3_600_000) {
+                    throw error;
+                }
+                const mid = from + Math.floor((to - from) / 2);
+                const newer = await historyRange(payload, mid, to);
+                const older = await historyRange(payload, from, mid);
+                return [...newer, ...older];
+            }
+        }
+
+        /**
+         * One request should return about this many rows. It then takes a few seconds and stays
+         * far below the 30 seconds a CloudPage request may run (about 1.3 ms per row, measured).
+         */
+        const HISTORY_ROWS_PER_REQUEST = 4000;
+        /**
+         * One day in milliseconds.
+         */
+        const DAY_MS = 86_400_000;
+
+        /**
+         * Reads the journey history between two times, newest first, one request after the other.
+         * The first request covers one day. Every later one covers as many days as the rows found so far
+         * suggest, at most four times the window before. So a quiet journey needs a handful of requests
+         * and a busy one stays within the limit.
+         * @param {object} payload Filters and columns for the "history" action.
+         * @param {number} from Start time in milliseconds.
+         * @param {number} to End time in milliseconds.
+         * @param {function(Array<Record<string, string>>, number, number): void} onSlice Called after
+         *     every request with the new rows, the days done and the days in total.
+         * @param {function(): boolean} [shouldStop] Return true to end the run early.
+         * @returns {Promise<void>} Resolves when the whole span was read or the run was stopped.
+         */
+        async function historySpan(payload, from, to, onSlice, shouldStop) {
+            let cursor = to;
+            let windowMs = DAY_MS;
+            const daysTotal = Math.max(1, Math.round((to - from) / DAY_MS));
+            // one time window per round, then the window before it
+            while (cursor > from && !(shouldStop && shouldStop())) {
+                const start = Math.max(from, cursor - windowMs);
+                const rows = await historyRange(payload, start, cursor);
+                const rowsPerMs = rows.length / (cursor - start);
+                const wanted = rowsPerMs > 0 ? HISTORY_ROWS_PER_REQUEST / rowsPerMs : Infinity;
+                windowMs = Math.max(3_600_000, Math.min(wanted, windowMs * 4));
+                cursor = start;
+                onSlice(rows, Math.min(daysTotal, Math.round((to - cursor) / DAY_MS)), daysTotal);
+            }
+        }
+
+        /**
+         * Reads the journey history of the last days up to now.
+         * @param {object} payload Filters and columns for the "history" action.
+         * @param {number} days Number of days to read.
+         * @param {function(Array<Record<string, string>>, number, number): void} onSlice Called after
+         *     every request with the new rows, the days done and the days in total.
+         * @param {function(): boolean} [shouldStop] Return true to end the run early.
+         * @returns {Promise<void>} Resolves when all days were read or the run was stopped.
+         */
+        function historyDays(payload, days, onSlice, shouldStop) {
+            const end = Date.now();
+            return historySpan(payload, end - days * DAY_MS, end, onSlice, shouldStop);
+        }
+
+        /**
+         * Reads the state of the page from the part of the URL after "#".
+         * The state of a page (journey, filter, dates ...) is kept there, so the address bar always
+         * holds a link to what is on screen. That part of a URL is not sent to the server, so a contact
+         * key or email address in it does not reach any log.
+         * @returns {Record<string, string>} The state as names and values.
+         */
+        function readState() {
+            const out = {};
+            new URLSearchParams(location.hash.replace(/^#/, '')).forEach(function (value, name) {
+                out[name] = value;
+            });
+            return out;
+        }
+
+        /**
+         * Writes the state of the page into the part of the URL after "#". Empty values are left out.
+         * @param {Record<string, string>} state The state as names and values.
+         * @returns {void}
+         */
+        function writeState(state) {
+            const parameters = new URLSearchParams();
+            for (const [name, value] of Object.entries(state)) {
+                if (value) {
+                    parameters.set(name, value);
+                }
+            }
+            const text = parameters.toString();
+            // globalThis.history: "history" alone is the helper function of this script.
+            // The state object of the entry stays as it is; only the address changes.
+            globalThis.history.replaceState(
+                globalThis.history.state,
+                '',
+                location.pathname + location.search + (text ? '#' + text : '')
+            );
+        }
+
+        /**
+         * Gives the time a number of days ago as an ISO text.
+         * @param {number} days Number of days to go back.
+         * @returns {string} Date and time in ISO 8601 format.
+         */
+        function isoDaysAgo(days) {
+            return new Date(Date.now() - days * 86_400_000).toISOString();
+        }
+
+        /**
+         * Turns the form controls off while a search runs, so two runs cannot mix their results.
+         * @param {boolean} isBusy True to turn the controls off, false to turn them on again.
+         * @returns {void}
+         */
+        function busy(isBusy) {
+            const controls = document.querySelectorAll(
+                '.jt-form button[type=submit], .jt-form select, .jt-tabs button'
+            );
+            for (const control of controls) {
+                control.disabled = isBusy;
+            }
+        }
+
+        /**
+         * Wraps an async form handler. Only one run happens at a time and errors go to the status line.
+         * @param {HTMLElement} statusElement Element that shows the status text.
+         * @param {function(): Promise<unknown>} handler The handler to run.
+         * @returns {function(Event): Promise<void>} Event listener for a form or a button.
+         */
+        function guard(statusElement, handler) {
+            return async function (event) {
+                event.preventDefault();
+                busy(true);
+                try {
+                    await handler();
+                } catch (error) {
+                    status(statusElement, error.message, true);
+                }
+                busy(false);
+            };
+        }
+
+        /**
+         * Splits a list into smaller lists of a fixed size.
+         * @param {Array<unknown>} list The list to split.
+         * @param {number} size Largest number of items in one part.
+         * @returns {Array<Array<unknown>>} The parts, in the same order.
+         */
+        function chunks(list, size) {
+            const out = [];
+            for (let start = 0; start < list.length; start += size) {
+                out.push(list.slice(start, start + size));
+            }
+            return out;
+        }
+
+        /**
+         * Shows a text in the status line.
+         * @param {HTMLElement} element Element that shows the status text.
+         * @param {string} [text] The text to show. Without it the line is cleared.
+         * @param {boolean} [isError] True to show the text as an error.
+         * @returns {void}
+         */
+        function status(element, text, isError) {
+            element.textContent = text || '';
+            element.classList.toggle('jt-error', !!isError);
+        }
+
+        /**
+         * Shows rows as a table. It replaces what was in the wrapper before.
+         * @param {HTMLElement} wrap Element that holds the table.
+         * @param {Array<{key: string, label: string}>} columns Columns to show.
+         * @param {Array<object>} rows One object per row. The column key names the property to show.
+         * @returns {void}
+         */
+        function table(wrap, columns, rows) {
+            const t = document.createElement('table');
+            const head = t.createTHead().insertRow();
+            for (const c of columns) {
+                const th = document.createElement('th');
+                th.textContent = c.label;
+                head.append(th);
+            }
+            const body = t.createTBody();
+            for (const r of rows) {
+                const tr = body.insertRow();
+                for (const c of columns) {
+                    const td = tr.insertCell();
+                    const value = String(r[c.key] ?? '');
+                    td.textContent = value;
+                    td.title = value;
+                }
+            }
+            wrap.replaceChildren(t);
+        }
+
+        /**
+         * Turns one value into a CSV cell. It adds quotes when the value needs them.
+         * @param {unknown} value The value to write.
+         * @returns {string} The text of the cell.
+         */
+        function cell(value) {
+            const s = String(value ?? '');
+            return /[",\r\n]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;
+        }
+
+        /**
+         * Offers rows as a CSV file download. The file starts with a byte order mark, so Excel reads
+         * special characters correctly.
+         * @param {string} filename Name of the file.
+         * @param {Array<{key: string, label: string}>} columns Columns to write.
+         * @param {Array<object>} rows One object per row.
+         * @returns {void}
+         */
+        function download(filename, columns, rows) {
+            const lines = [
+                columns
+                    .map(function (c) {
+                        return cell(c.label);
+                    })
+                    .join(',')
+            ];
+            for (const r of rows) {
+                lines.push(
+                    columns
+                        .map(function (c) {
+                            return cell(r[c.key]);
+                        })
+                        .join(',')
+                );
+            }
+            const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = filename;
+            a.click();
+            URL.revokeObjectURL(a.href);
+        }
+
+        /**
+         * Says how old cached data is, for the status line. Journeys are not read from Marketing
+         * Cloud on every request: the server keeps them for a few minutes.
+         * @param {string} what What the text is about, for example "List".
+         * @param {object} data Answer of the server with ageSeconds and keptMinutes.
+         * @returns {string} For example "List read 7 minutes ago, kept for up to 15 minutes." Empty when
+         *     the server does not keep anything.
+         */
+        function ageText(what, data) {
+            if (!data.keptMinutes) {
+                return '';
+            }
+            const minutes = Math.floor((data.ageSeconds || 0) / 60);
+            const when = minutes < 1 ? 'just now' : minutes + (minutes === 1 ? ' minute ago' : ' minutes ago');
+            return what + ' read ' + when + ', kept for up to ' + data.keptMinutes + ' minutes.';
+        }
+
+        /**
+         * Loads the running journeys and fills the select box with them.
+         * @param {HTMLSelectElement} select Select box to fill.
+         * @param {HTMLElement} statusElement Element that shows the status text.
+         * @param {boolean} [reload] True to skip the cache of the server from now on.
+         * @returns {Promise<Array<object>>} The journeys, sorted by name.
+         */
+        async function fillJourneys(select, statusElement, reload) {
+            if (reload) {
+                isFresh = true;
+            }
+            status(statusElement, 'Loading journeys ...');
+            const list = await allJourneys(function (done, total) {
+                status(statusElement, 'Loading journeys ... ' + done + ' of ' + total);
+            });
+            select.replaceChildren();
+            for (const journey of list) {
+                const option = document.createElement('option');
+                option.value = journey.key;
+                option.textContent = journey.name + ' (v' + journey.version + ')';
+                select.append(option);
+            }
+            status(statusElement, list.length + ' running journeys. ' + ageText('List', list));
+            return list;
+        }
+
+        return {
+            call: call,
+            pool: pool,
+            allJourneys: allJourneys,
+            ageText: ageText,
+            fillJourneys: fillJourneys,
+            history: history,
+            historyRange: historyRange,
+            historyDays: historyDays,
+            historySpan: historySpan,
+            readState: readState,
+            writeState: writeState,
+            isoDaysAgo: isoDaysAgo,
+            busy: busy,
+            guard: guard,
+            chunks: chunks,
+            status: status,
+            table: table,
+            download: download
+        };
+    })();
+%%=Concat("<", "/script>")=%%
+    </head>
+    <body>
+        <header>
+            <h1>Journey lookup</h1>
+            <span class="jt-user">%%= v(@jtUser) =%%</span>
+        </header>
+        %%[
+            if @jtTestMode == '1' then
+        ]%%
+        <div class="jt-banner">Test mode: this page is not protected by a Marketing Cloud login.</div>
+        %%[
+            endif
+        ]%%
+        <main>
+            <div class="jt-tabs" role="tablist">
+                <button type="button" role="tab" id="tabJourney" aria-selected="true">Who entered a journey</button>
+                <button type="button" role="tab" id="tabContact" aria-selected="false">Journeys of a contact</button>
+            </div>
+
+            <section id="panelJourney">
+                <form class="jt-form" id="formJourney">
+                    <label
+                        >Running journey
+                        <select id="journeySelect" required></select
+                    ></label>
+                    <label
+                        >Filter loaded rows <input id="rowFilter" type="search" placeholder="key, email or name"
+                    /></label>
+                    <button class="jt-go" type="submit">Show contacts</button>
+                    <button
+                        class="jt-plain"
+                        type="button"
+                        id="reloadJourneys"
+                        title="Journeys are kept for up to 15 minutes to save requests. This reads the latest list from Marketing Cloud, and every journey you open afterwards is read fresh too."
+                    >
+                        Reload journey list
+                    </button>
+                    <button class="jt-plain" type="button" id="stopJourney" hidden>Stop loading</button>
+                    <button class="jt-plain" type="button" id="exportJourney" hidden>Download CSV</button>
+                </form>
+            </section>
+
+            <section id="panelContact" hidden>
+                <form class="jt-form" id="formContact">
+                    <label>Email address or subscriber key <input id="contactTerm" required /></label>
+                    <label
+                        >Search by
+                        <select id="contactBy">
+                            <option value="auto">Detect automatically</option>
+                            <option value="email">Email address</option>
+                            <option value="key">Subscriber key</option>
+                        </select>
+                    </label>
+                    <button class="jt-go" type="submit">Find journeys</button>
+                    <button class="jt-plain" type="button" id="exportContact" hidden>Download CSV</button>
+                </form>
+            </section>
+
+            <div class="jt-status" id="status" role="status"></div>
+            <div class="jt-note" id="note" hidden></div>
+            <div class="jt-pager" id="pager" hidden>
+                <button class="jt-plain" type="button" id="prevPage">Previous</button>
+                <span id="pageInfo"></span>
+                <button class="jt-plain" type="button" id="nextPage">Next</button>
+            </div>
+            <div class="jt-tablewrap" id="result" hidden></div>
+        </main>
+
+        %%=Concat("<", "script>")=%%
+            (function () {
+                /**
+                 * Marketing Cloud keeps journey history for 30 days.
+                 */
+                const HISTORY_DAYS = 30;
+                /**
+                 * Rows per table page. Also the number of contact keys in one row lookup.
+                 */
+                const PAGE_SIZE = 50;
+                /**
+                 * Finds an element of this page by its id.
+                 * @param {string} id The id of the element.
+                 * @returns {HTMLElement} The element.
+                 */
+                const $ = (id) => document.querySelector('#' + id);
+                /**
+                 * Element that shows the status text.
+                 */
+                const statusElement = $('status');
+                /**
+                 * Journey details already read, by journey key (without version ids).
+                 */
+                let details = {};
+                /**
+                 * The running journeys of the select box.
+                 */
+                let journeys = [];
+                /**
+                 * What is on screen: all rows, the columns, the page number, the filter text and the
+                 * history read that may still run.
+                 */
+                let view = { rows: [], columns: [], page: 0, filter: '', history: undefined };
+                /**
+                 * True after a click on "Stop loading".
+                 */
+                let isStopRequested = false;
+
+                /**
+                 * Shows a text in the note box. Without a text the box is hidden.
+                 * @param {string} [text] The text to show.
+                 * @returns {void}
+                 */
+                function note(text) {
+                    $('note').textContent = text || '';
+                    $('note').hidden = !text;
+                }
+
+                /**
+                 * Gives the rows that match the filter text in any column.
+                 * @returns {Array<object>} The matching rows, or all rows when no filter is set.
+                 */
+                function filteredRows() {
+                    if (!view.filter) {
+                        return view.rows;
+                    }
+                    const needle = view.filter.toLowerCase();
+                    return view.rows.filter((row) =>
+                        view.columns.some((column) =>
+                            String(row[column.key] || '')
+                                .toLowerCase()
+                                .includes(needle)
+                        )
+                    );
+                }
+
+                /**
+                 * Gives the rows of the current page and updates the pager.
+                 * @returns {Array<object>} The rows to show on this page.
+                 */
+                function pageRows() {
+                    const rows = filteredRows();
+                    const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+                    if (view.page >= pages) {
+                        view.page = pages - 1;
+                    }
+                    $('pager').hidden = rows.length <= PAGE_SIZE;
+                    $('pageInfo').textContent =
+                        'Page ' + (view.page + 1) + ' of ' + pages + ' (' + rows.length + ' rows)';
+                    $('prevPage').disabled = view.page === 0;
+                    $('nextPage').disabled = view.page >= pages - 1;
+                    return rows.slice(view.page * PAGE_SIZE, (view.page + 1) * PAGE_SIZE);
+                }
+
+                /**
+                 * Shows the current page of the rows as a table.
+                 * @returns {void}
+                 */
+                function render() {
+                    JT.table($('result'), view.columns, pageRows());
+                    $('result').hidden = false;
+                }
+
+                /**
+                 * Clears the result and hides the table, the pager and the download buttons.
+                 * @returns {void}
+                 */
+                function reset() {
+                    // the row filter belongs to the journey tab only
+                    view = {
+                        rows: [],
+                        columns: [],
+                        page: 0,
+                        filter: $('panelJourney').hidden ? '' : $('rowFilter').value.trim(),
+                        history: undefined
+                    };
+                    $('result').hidden = true;
+                    $('pager').hidden = true;
+                    $('exportJourney').hidden = true;
+                    $('exportContact').hidden = true;
+                    note('');
+                }
+
+                /**
+                 * Switches between the two tabs and clears the result.
+                 * @param {boolean} journeyTab True for "Who entered a journey", false for "Journeys of a contact".
+                 * @returns {void}
+                 */
+                function selectTab(journeyTab) {
+                    $('tabJourney').setAttribute('aria-selected', journeyTab ? 'true' : 'false');
+                    $('tabContact').setAttribute('aria-selected', journeyTab ? 'false' : 'true');
+                    $('panelJourney').hidden = !journeyTab;
+                    $('panelContact').hidden = journeyTab;
+                    reset();
+                    JT.status(statusElement, '');
+                    JT.writeState({ view: journeyTab ? '' : 'contact' });
+                }
+
+                /**
+                 * Puts what is on screen into the URL, so the link can be shared.
+                 * @returns {void}
+                 */
+                function linkJourney() {
+                    JT.writeState({ journey: $('journeySelect').value, filter: $('rowFilter').value.trim() });
+                }
+
+                /**
+                 * Sorts history rows into groups. Each group counts the entry events (history rows of the entry
+                 * source) and keeps the latest entry and the latest row.
+                 * @param {Array<Record<string, string>>} historyRows Rows of the journey history.
+                 * @param {function(Record<string, string>): string} groupKey Gives the group id of a row.
+                 * @param {Record<string, object>} [groups] Groups found so far. New rows are added to them.
+                 * @returns {Record<string, object>} The groups by group id.
+                 */
+                function summarize(historyRows, groupKey, groups = {}) {
+                    for (const historyRow of historyRows) {
+                        const id = groupKey(historyRow);
+                        const time = Date.parse(historyRow.TransactionTime) || 0;
+                        let group = groups[id];
+                        if (!group) {
+                            group = {
+                                any: historyRow,
+                                entries: 0,
+                                entered: undefined,
+                                enteredTime: 0,
+                                last: historyRow,
+                                lastTime: time
+                            };
+                            groups[id] = group;
+                        }
+                        if (String(historyRow.ActivityType).toLowerCase() === 'trigger') {
+                            group.entries++;
+                            if (time >= group.enteredTime) {
+                                group.entered = historyRow;
+                                group.enteredTime = time;
+                            }
+                        }
+                        if (time >= group.lastTime) {
+                            group.last = historyRow;
+                            group.lastTime = time;
+                        }
+                    }
+                    return groups;
+                }
+
+                /**
+                 * Writes the history values of one group into a table row.
+                 * @param {object} row The table row to fill.
+                 * @param {object} [group] The history group of this row, if there is one.
+                 * @param {boolean} complete True when all days of the history were read. Before that, missing
+                 *     values stay empty.
+                 * @returns {void}
+                 */
+                function applySummary(row, group, complete) {
+                    if (!group) {
+                        row.entered = complete ? 'no history in the last ' + HISTORY_DAYS + ' days' : '';
+                        row.entries = '';
+                        row.lastStep = '';
+                        row.lastStatus = '';
+                        return;
+                    }
+                    if (group.entered) {
+                        row.entered = group.entered.TransactionTime;
+                    } else {
+                        // history without an entry event: the contact entered before the history window
+                        row.entered = complete ? 'more than ' + HISTORY_DAYS + ' days ago' : '';
+                    }
+                    row.entries = group.entries || '';
+                    row.lastStep = group.last.ActivityName;
+                    row.lastStatus = group.last.Status;
+                }
+
+                /**
+                 * Table columns that are filled from the journey history. Both tabs use them.
+                 */
+                const historyColumns = [
+                    { key: 'entered', label: 'Last entered (last ' + HISTORY_DAYS + ' days)' },
+                    { key: 'entries', label: 'Entries' },
+                    { key: 'lastStep', label: 'Last step' },
+                    { key: 'lastStatus', label: 'Status' }
+                ];
+
+                /**
+                 * Says why the contacts of a journey cannot be listed.
+                 * @param {object} detail Journey detail from the "journey" action.
+                 * @returns {string} The reason, or an empty text when all is fine.
+                 */
+                function entryProblem(detail) {
+                    if (!detail.entry) {
+                        return 'entry source "' + (detail.entryType || 'none') + '" has no event definition';
+                    }
+                    if (!detail.entry.de) {
+                        return (
+                            'the data extension of entry source "' +
+                            detail.entry.eventType +
+                            '" cannot be read from this business unit'
+                        );
+                    }
+                    return '';
+                }
+
+                /**
+                 * Lists the fields of the entry data extension that describe a person.
+                 * @param {object} de Entry data extension of a journey.
+                 * @returns {Array<string>} Field names, each one only once.
+                 */
+                function personColumns(de) {
+                    return [de.keyField, de.emailField, de.firstNameField, de.lastNameField].filter(
+                        (name, index, all) => name && all.indexOf(name) === index
+                    );
+                }
+
+                /**
+                 * Turns a row of the entry data extension into a table row.
+                 * @param {object} de Entry data extension of a journey.
+                 * @param {Record<string, string>} raw The row as read from the data extension.
+                 * @returns {object} The table row with key, email, firstName and lastName.
+                 */
+                function toPerson(de, raw) {
+                    return {
+                        key: de.keyField ? raw[de.keyField] : '',
+                        email: de.emailField ? raw[de.emailField] : '',
+                        firstName: de.firstNameField ? raw[de.firstNameField] : '',
+                        lastName: de.lastNameField ? raw[de.lastNameField] : ''
+                    };
+                }
+
+                /**
+                 * Finds a running journey by its key.
+                 * @param {string} key The journey key.
+                 * @returns {object|undefined} The journey, or undefined when it is not in the list.
+                 */
+                function journeyByKey(key) {
+                    return journeys.find((journey) => journey.key === key);
+                }
+
+                /**
+                 * Mode "Who entered a journey": lists the rows of the entry data extension.
+                 * The journey history is read at the same time and added to the rows.
+                 * @returns {Promise<void>} Resolves when rows and history are on screen.
+                 */
+                async function runJourney() {
+                    reset();
+                    isStopRequested = false;
+                    const journey = journeyByKey($('journeySelect').value);
+                    if (!journey) {
+                        throw new Error('The journey list is not loaded yet.');
+                    }
+                    linkJourney();
+                    JT.status(statusElement, 'Reading journey ...');
+                    const detail = await JT.call('journey', {
+                        key: journey.key,
+                        version: journey.version,
+                        withVersions: true
+                    });
+                    const problem = entryProblem(detail);
+                    if (problem) {
+                        throw new Error('Cannot list contacts: ' + problem + '.');
+                    }
+                    const de = detail.entry.de;
+                    if (de.keyField) {
+                        note(
+                            'Entry source: ' +
+                                detail.entry.eventType +
+                                ' "' +
+                                detail.entry.eventName +
+                                '", data extension "' +
+                                de.name +
+                                '". ' +
+                                JT.ageText('Journey details', detail)
+                        );
+                    } else {
+                        note(
+                            'No subscriber key field was found in "' +
+                                de.name +
+                                '", so journey history cannot be matched.'
+                        );
+                    }
+                    const rows = view.rows;
+                    view.columns = [
+                        { key: 'key', label: 'Subscriber key' },
+                        { key: 'email', label: 'Email' },
+                        { key: 'firstName', label: 'First name' },
+                        { key: 'lastName', label: 'Last name' },
+                        ...historyColumns
+                    ];
+
+                    // journey history is read one day per request while the rows load
+                    const shown = view;
+                    const groups = {};
+                    let baseNote = $('note').textContent;
+                    let isHistoryComplete = false;
+                    /**
+                     * Writes the history found so far into all rows and draws the table again.
+                     * @returns {void}
+                     */
+                    function applyAll() {
+                        for (const row of rows) {
+                            applySummary(row, row.key ? groups[row.key] : undefined, isHistoryComplete);
+                        }
+                        if (shown === view && !$('result').hidden) {
+                            render();
+                        }
+                    }
+                    /**
+                     * Reads the journey history of this journey into the groups. Without a subscriber key
+                     * field nothing is read. An error does not reject the promise: it is the result, so it
+                     * is reported once, where the run is awaited.
+                     * @returns {Promise<Error|undefined>} The error of the read, or undefined when all went well.
+                     */
+                    async function readHistory() {
+                        let historyError;
+                        if (de.keyField) {
+                            try {
+                                await JT.historyDays(
+                                    {
+                                        definitionIds: detail.versionIds,
+                                        columns: 'TransactionTime,ContactKey,Status,ActivityName,ActivityType'
+                                    },
+                                    HISTORY_DAYS,
+                                    (historyRows, daysDone, daysTotal) => {
+                                        summarize(historyRows, (historyRow) => historyRow.ContactKey, groups);
+                                        if (shown === view) {
+                                            note(
+                                                baseNote +
+                                                    ' Journey history: ' +
+                                                    daysDone +
+                                                    ' of ' +
+                                                    daysTotal +
+                                                    ' days read.'
+                                            );
+                                        }
+                                        applyAll();
+                                    },
+                                    () => isStopRequested || shown !== view
+                                );
+                            } catch (error) {
+                                historyError = error;
+                            }
+                        }
+                        return historyError;
+                    }
+                    const historyRun = readHistory();
+                    view.history = historyRun;
+
+                    $('stopJourney').hidden = false;
+                    const cols = personColumns(de);
+                    let requestId = '';
+                    let isFirst = true;
+                    let firstReadOnly = 0; // number of rows when the next batch could not be read
+                    try {
+                        do {
+                            let batch;
+                            try {
+                                batch = await JT.call('rows', {
+                                    deKey: de.key,
+                                    sig: de.sig,
+                                    cols: cols,
+                                    requestId: requestId
+                                });
+                            } catch (error) {
+                                if (!requestId || error.fatal) {
+                                    throw error;
+                                }
+                                // Marketing Cloud refused to continue the read: go on with what is there
+                                firstReadOnly = rows.length;
+                                break;
+                            }
+                            for (const raw of batch.rows) {
+                                rows.push(toPerson(de, raw));
+                            }
+                            requestId = batch.more ? batch.requestId : '';
+                            JT.status(statusElement, rows.length + ' rows loaded' + (requestId ? ' ...' : '.'));
+                            if (isFirst) {
+                                render();
+                                isFirst = false;
+                            }
+                        } while (requestId && !isStopRequested);
+                        if (rows.length > 0) {
+                            $('exportJourney').hidden = false;
+                        }
+                        const historyError = await historyRun;
+                        if (historyError) {
+                            throw historyError;
+                        }
+                        isHistoryComplete = !isStopRequested;
+                        if (firstReadOnly && !isStopRequested && de.keyField) {
+                            // the rest of the data extension is out of reach: read the rows of every contact in the history
+                            const have = new Set(rows.map((row) => String(row.key)));
+                            const missing = JT.chunks(
+                                Object.keys(groups).filter((key) => key && !have.has(key)),
+                                PAGE_SIZE
+                            );
+                            for (const contactKeys of missing) {
+                                if (isStopRequested) {
+                                    break;
+                                }
+                                JT.status(
+                                    statusElement,
+                                    rows.length + ' rows loaded, reading rows of contacts from the journey history ...'
+                                );
+                                const extra = await JT.call('rows', {
+                                    deKey: de.key,
+                                    sig: de.sig,
+                                    cols: cols,
+                                    field: de.keyField,
+                                    values: contactKeys
+                                });
+                                for (const raw of extra.rows) {
+                                    rows.push(toPerson(de, raw));
+                                }
+                            }
+                            baseNote +=
+                                ' Only the first ' +
+                                firstReadOnly +
+                                ' rows of the data extension could be read in one go. Added are the rows of all contacts with journey history in the last ' +
+                                HISTORY_DAYS +
+                                ' days; older entries beyond the first rows are missing.';
+                            note(baseNote);
+                            JT.status(statusElement, rows.length + ' rows loaded.');
+                        }
+                    } finally {
+                        $('stopJourney').hidden = true;
+                    }
+                    applyAll();
+                    if (isStopRequested) {
+                        note(baseNote + ' Stopped: rows and journey history are incomplete.');
+                    }
+                    render();
+                }
+
+                /**
+                 * Mode "Journeys of a contact": searches the entry data extensions of all running journeys
+                 * and the journey history for one contact.
+                 * @returns {Promise<void>} Resolves when the result is on screen.
+                 */
+                async function runContact() {
+                    reset();
+                    if (journeys.length === 0) {
+                        throw new Error('The journey list is not loaded yet.');
+                    }
+                    const term = $('contactTerm').value.trim();
+                    let by = $('contactBy').value;
+                    JT.writeState({ view: 'contact', q: term, by: by === 'auto' ? '' : by });
+                    if (by === 'auto') {
+                        by = term.indexOf('@') > 0 ? 'email' : 'key';
+                    }
+                    const rows = [];
+                    const skipped = [];
+                    let done = 0;
+                    await JT.pool(journeys, 3, async (journey) => {
+                        try {
+                            const detail = (details[journey.key] ||= await JT.call('journey', {
+                                key: journey.key,
+                                version: journey.version
+                            }));
+                            const de = detail.entry && detail.entry.de;
+                            const field = de && (by === 'email' ? de.emailField : de.keyField);
+                            if (field) {
+                                const result = await JT.call('rows', {
+                                    deKey: de.key,
+                                    sig: de.sig,
+                                    cols: personColumns(de),
+                                    field: field,
+                                    values: [term]
+                                });
+                                for (const raw of result.rows) {
+                                    const row = toPerson(de, raw);
+                                    row.journey = journey.name;
+                                    row.source = 'Entry data extension "' + de.name + '"';
+                                    rows.push(row);
+                                }
+                            } else {
+                                skipped.push(journey.name);
+                            }
+                        } catch (error) {
+                            if (error.fatal) {
+                                throw error;
+                            }
+                            skipped.push(journey.name + ' (' + error.message + ')');
+                        }
+                        done++;
+                        JT.status(
+                            statusElement,
+                            'Searched ' + done + ' of ' + journeys.length + ' journeys, ' + rows.length + ' matches ...'
+                        );
+                    });
+                    const keys = by === 'key' ? [term] : [];
+                    for (const row of rows) {
+                        if (row.key && !keys.includes(row.key)) {
+                            keys.push(row.key);
+                        }
+                    }
+                    if (keys.length > 0) {
+                        JT.status(statusElement, 'Reading journey history ...');
+                        const groups = {};
+                        await JT.historyDays(
+                            {
+                                contactKeys: keys,
+                                columns: 'TransactionTime,ContactKey,Status,DefinitionName,ActivityName,ActivityType'
+                            },
+                            HISTORY_DAYS,
+                            (historyRows, daysDone, daysTotal) => {
+                                summarize(
+                                    historyRows,
+                                    (historyRow) => historyRow.DefinitionName + '\n' + historyRow.ContactKey,
+                                    groups
+                                );
+                                JT.status(
+                                    statusElement,
+                                    'Reading journey history ... ' + daysDone + ' of ' + daysTotal + ' days'
+                                );
+                            }
+                        );
+                        const matched = new Set();
+                        for (const row of rows) {
+                            const id = row.journey + '\n' + row.key;
+                            applySummary(row, groups[id], true);
+                            matched.add(id);
+                        }
+                        // journeys that are in the history but were not found through an entry data extension
+                        for (const [id, group] of Object.entries(groups)) {
+                            if (matched.has(id)) {
+                                continue;
+                            }
+                            const row = {
+                                journey: group.any.DefinitionName,
+                                source: 'Journey history only',
+                                key: group.any.ContactKey
+                            };
+                            applySummary(row, group, true);
+                            rows.push(row);
+                        }
+                    }
+                    view.columns = [
+                        { key: 'journey', label: 'Journey' },
+                        { key: 'source', label: 'Found in' },
+                        { key: 'key', label: 'Subscriber key' },
+                        { key: 'email', label: 'Email' },
+                        { key: 'firstName', label: 'First name' },
+                        { key: 'lastName', label: 'Last name' },
+                        ...historyColumns
+                    ];
+                    view.rows = rows;
+                    note(
+                        skipped.length > 0
+                            ? 'Not searchable (no entry data extension or no matching field): ' + skipped.join(', ')
+                            : ''
+                    );
+                    JT.status(statusElement, rows.length + ' journey entries found for "' + term + '".');
+                    $('exportContact').hidden = rows.length === 0;
+                    render();
+                }
+
+                /**
+                 * Downloads all rows that match the filter as a CSV file.
+                 * A history read that still runs is awaited first.
+                 * @returns {Promise<void>} Resolves when the download has started.
+                 */
+                async function exportView() {
+                    if (view.history) {
+                        JT.status(statusElement, 'Waiting for the journey history ...');
+                        const historyError = await view.history;
+                        if (historyError) {
+                            throw historyError;
+                        }
+                    }
+                    const rows = filteredRows();
+                    JT.download('journey-lookup.csv', view.columns, rows);
+                    JT.status(statusElement, rows.length + ' rows exported.');
+                }
+
+                /**
+                 * Opens the view that the state after "#" in the URL describes and runs its search.
+                 * @returns {void}
+                 */
+                function openLink() {
+                    const state = JT.readState();
+                    if (state.view === 'contact') {
+                        selectTab(false);
+                        $('contactTerm').value = state.q || '';
+                        if (state.by === 'email' || state.by === 'key') {
+                            $('contactBy').value = state.by;
+                        }
+                        if (state.q) {
+                            $('formContact').requestSubmit();
+                        }
+                    } else if (state.journey) {
+                        if (!journeyByKey(state.journey)) {
+                            JT.status(statusElement, 'The journey of this link is not running any more.', true);
+                            return;
+                        }
+                        $('journeySelect').value = state.journey;
+                        $('rowFilter').value = state.filter || '';
+                        $('formJourney').requestSubmit();
+                    }
+                }
+
+                /**
+                 * Loads the journey list when the page opens and then opens the view of the link.
+                 * @returns {Promise<void>} Resolves when the list is loaded and the view is opened.
+                 */
+                async function start() {
+                    JT.busy(true);
+                    let isLoaded = false;
+                    try {
+                        journeys = await JT.fillJourneys($('journeySelect'), statusElement);
+                        isLoaded = true;
+                    } catch (error) {
+                        JT.status(statusElement, error.message, true);
+                    }
+                    JT.busy(false);
+                    if (isLoaded) {
+                        openLink();
+                    }
+                }
+
+                $('tabJourney').addEventListener('click', () => {
+                    selectTab(true);
+                });
+                $('tabContact').addEventListener('click', () => {
+                    selectTab(false);
+                });
+                $('formJourney').addEventListener('submit', JT.guard(statusElement, runJourney));
+                $('formContact').addEventListener('submit', JT.guard(statusElement, runContact));
+                $('exportJourney').addEventListener('click', JT.guard(statusElement, exportView));
+                $('exportContact').addEventListener('click', JT.guard(statusElement, exportView));
+                $('reloadJourneys').addEventListener(
+                    'click',
+                    JT.guard(statusElement, async () => {
+                        details = {};
+                        journeys = await JT.fillJourneys($('journeySelect'), statusElement, true);
+                    })
+                );
+                $('stopJourney').addEventListener('click', () => {
+                    isStopRequested = true;
+                });
+                $('rowFilter').addEventListener('input', () => {
+                    view.filter = $('rowFilter').value.trim();
+                    view.page = 0;
+                    if (view.columns.length > 0) {
+                        render();
+                        linkJourney();
+                    }
+                });
+                $('prevPage').addEventListener('click', () => {
+                    view.page--;
+                    render();
+                });
+                $('nextPage').addEventListener('click', () => {
+                    view.page++;
+                    render();
+                });
+
+                start();
+            })();
+        %%=Concat("<", "/script>")=%%
+    </body>
+</html>
+%%[
+    endif
+]%%
+{% endraw %}

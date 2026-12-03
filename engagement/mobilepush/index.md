@@ -15,6 +15,10 @@ This page is for Marketing Cloud architects who set up push notifications togeth
 
 {% include callout.html type="note" title="Check method names against your SDK version" content="The Marketing Cloud mobile SDK was renamed several times (MobilePush SDK, Marketing Cloud SDK, Engagement Mobile SDK, unified SDK) and method names changed with it. The names below are the common ones; your app team must check them against the SDK version they use." %}
 
+To check the result, this page ends with a small CloudPage for your app developers: they enter a contact key and see the devices Marketing Cloud knows for it. [Jump to the check page](#check-page-for-app-developers).
+
+![The check page after a search for a contact key: a green note says the contact key was found with two devices, and a table lists both with device ID, app ID, platform, push opt-in, push token, SDK and app version and the times they were created and changed](/assets/images/code-samples/mobilepush-check.png)
+
 - [How it works](#how-it-works)
 - [Getting started](#getting-started)
 - [How contacts and devices are created and updated](#how-contacts-and-devices-are-created-and-updated)

@@ -16,13 +16,17 @@ Two questions come up again and again in Journey Builder:
 
 Marketing Cloud Engagement has no single screen that answers either one in full. This page walks through the ways to get there and what each one cannot do. It ends with a CloudPage tool that combines them.
 
-{% include callout.html type="note" title="What was tested" content="Statements marked as tested come from a live test on one business unit on 1 and 2 December 2026. The SQL query on this page was **not** run by us. The UI steps are taken from the Salesforce help and the linked articles." %}
+This is the tool at the end of the page. It answers both questions in the browser, for colleagues without API access. [Jump to the tool](#the-complete-solution-a-cloudpage-tool), or read on for the ways Marketing Cloud offers by itself.
+
+![The tab "Who entered a journey": a journey is picked, and a table lists made-up contacts with subscriber key, email, name, when they last entered, the number of entries, their last step and its status](/assets/images/code-samples/journey-lookup-who-entered.png)
+
+{% include callout.html type="note" title="What was tested" content="Everything on this page was checked live on 1 and 2 December 2026, on two business units: the API calls, the Journey Builder screens and the SQL query. The few statements we could not check say so. The screenshots on this page show a test business unit with made-up contacts." %}
 
 ## The short answer
 
 | Way | Answers | Main limit |
 |---|---|---|
-| Journey Builder History tab | A and B | Last 30 days. Contact key only, no email or name. The CSV holds only the rows loaded on screen. |
+| Journey Builder History tab | A and B | Last 30 days. Contact key only, no email or name. |
 | Contact path search in a journey | B, one journey at a time | Last 30 days. Needs the contact key. |
 | Journey history download API | A and B | Last 30 days. Contact key only. Needs an API token. |
 | Entry-source data extension | A, roughly | Shows who was offered to the journey, not who entered. |
@@ -33,22 +37,29 @@ Marketing Cloud Engagement has no single screen that answers either one in full.
 
 ### The History tab
 
-The History tab of Journey Builder lists what happened to contacts in all journeys of the business unit.
+**History > Journey History** in Journey Builder lists what happened to contacts in all journeys of the business unit.
 
-- Filter by journey version, activity type and status. Search by contact key.
-- It covers the last 30 days. The default view is shorter, so widen the date range first.
-- Deleted journeys and drafts are not included.
-- A contact counts as entered when it has a row with the activity type `StartInteractionActivity`.
-- The table can be downloaded as CSV, but the file holds only the rows currently loaded on screen. With thousands of rows you scroll for a long time.
+- The filter button at the top right offers: journeys and their versions, activity type, status, a search by contact keys and a search by activity id.
+- It covers the last 30 days. The default view is the last 24 hours, so widen the date range first. The choices are the last 12 hours, 24 hours, 7 days, 30 days, or a custom range.
+- The table shows 100 rows per page: contact key, journey, activity type, activity name, activity id, status, status detail and time.
+- The download button above the table offers three ways: copy the page to the clipboard, download the page as CSV, or **Download All Results as .csv** for everything the filter matches. We opened the dialog but did not download a file, so a row limit of the full download is not tested.
+
+  ![The download dialog of Journey History: Copy Page to Clipboard, Download Page as .csv and Download All Results as .csv on the left, the columns to export on the right](/assets/images/journey-ui/history-download-dialog.png)
 - Rows show the contact key. Email address and names are not part of the history.
+- In the API data behind this screen, every entry writes a row of the entry event (activity type `Trigger`) and a row with the activity type `StartInteractionActivity`. The tool below counts the entry event.
+- According to Salesforce help, deleted journeys and drafts are not included. We did not check that.
 
 For question B, search the History tab for the contact key. If you only have an email address, look up the contact key first, for example in Contact Builder.
 
 ### Contact path in one journey
 
-Open a running or stopped journey and use the contact search on the canvas. Enter the contact key. The path the contact took in the last 30 days is highlighted on the canvas. If the contact entered more than once, you pick the entry to show.
+1. Open a running journey and click the button **Health** in the toolbar above the canvas.
+2. Enter the contact key under **Find Contact Path**. The search lists the entries of that contact with date and time. Pick one.
+3. The path of that entry is marked on the canvas, and the panel lists the steps. For a failed email it shows the status Failed with the reason, and the canvas says that the contact failed and was ejected at this step.
 
-This answers "is this contact in this journey, and where". It does not list all journeys of a contact.
+   ![Journey canvas with the Health panel: Find Contact Path shows the contact key and the step where this contact stopped, here an email with the status Failed and its reason](/assets/images/journey-ui/health-contact-path.png)
+
+Only the last 30 days are available. This answers "is this contact in this journey, and where". It does not list all journeys of a contact.
 
 ## Journey history download API
 
@@ -107,7 +118,7 @@ A contact whose email failed had no rows after the `Failed` row.
 - Contact key only. For email address and names you have to look the keys up somewhere else.
 - You need an access token, so this is for a script or an API client, not for a colleague in marketing.
 
-Two articles by Nobuyuki Watanabe show more request examples: [failed sends](https://medium.com/@marketingcloudtips/how-to-identify-reasons-for-failed-email-sends-in-journey-builder-3731fde54ec5) and [compressed download](https://medium.com/@marketingcloudtips/how-to-download-compressed-journey-history-676042a5ac6d).
+Nobuyuki Watanabe shows more request examples on the Medium blog medium.com/@marketingcloudtips, in the posts [SFMC Tips #13: How to Identify Reasons for Failed Email Sends in Journey Builder](https://medium.com/@marketingcloudtips/how-to-identify-reasons-for-failed-email-sends-in-journey-builder-3731fde54ec5) and [SFMC Tips #61: How to Download Compressed Journey History](https://medium.com/@marketingcloudtips/how-to-download-compressed-journey-history-676042a5ac6d).
 
 ## The entry-source data extension
 
@@ -130,7 +141,7 @@ A transactional journey (entry type `transactional-api`) has no event definition
 
 The data views `_Journey` and `_JourneyActivity` can be joined to the send data views. `_JourneyActivity.JourneyActivityObjectID` matches `TriggererSendDefinitionObjectID` in `_Sent`, `_Open`, `_Click` and `_Bounce`.
 
-The query below lists the contacts that were sent an email by a journey. It is an untested example: we did not run it.
+The query below lists the contacts that were sent an email by a journey. Replace the journey name.
 
 ```sql
 SELECT
@@ -144,10 +155,17 @@ INNER JOIN _JourneyActivity AS ja
     ON s.TriggererSendDefinitionObjectID = ja.JourneyActivityObjectID
 INNER JOIN _Journey AS j
     ON ja.VersionID = j.VersionID
-LEFT JOIN _Subscribers AS sub
+LEFT JOIN ENT._Subscribers AS sub
     ON s.SubscriberKey = sub.SubscriberKey
 WHERE j.JourneyName = 'My journey'
 ```
+
+We ran this query as a query activity on a child business unit, against a running journey:
+
+- It returned 268 sends to 120 contacts, from three versions of the journey (2, 3 and 4), each with the name of the email activity.
+- The oldest send was just under six months old. That is how far `_Sent` goes back.
+- A contact whose email failed in that journey was not in the result.
+- **`ENT._Subscribers` or `_Subscribers`?** The prefix `ENT.` reads the subscriber list of the whole account from a child business unit. On the parent business unit, leave the prefix away: the parent is the enterprise, and the prefix does not work there. On a child business unit that keeps its own subscriber list, plain `_Subscribers` reads that local list. In our run on a child business unit, plain `_Subscribers` left the email address empty in all 268 rows, and with `ENT.` every row had one. We did not run it on a parent business unit.
 
 Good for:
 
@@ -175,6 +193,8 @@ The pictures show made-up journeys and contacts, not real data.
 
 It combines two of the ways above: the entry-source data extension for email and names, and the journey history download for what really happened.
 
+{% include journey-tools/setup.md part="get" tool_key="JourneyTools_JourneyLookup" tool_file="journey-lookup.html" %}
+
 ### What the tool shows, and its limits
 
 - The journey list holds running journeys only (status Published). If several versions of a journey run, it takes the newest running one.
@@ -189,10 +209,10 @@ It combines two of the ways above: the entry-source data extension for email and
 - Every result can be filtered and downloaded as CSV. The download holds all rows that match the filter. The tool reads the history for rows you have not opened yet before it writes the file.
 - The tool only reads. It changes nothing in Marketing Cloud except its own session rows.
 
-{% include journey-tools/setup.md tool_key="JourneyTools_JourneyLookup" tool_file="journey-lookup.html" %}
+{% include journey-tools/setup.md part="more" tool_key="JourneyTools_JourneyLookup" tool_file="journey-lookup.html" %}
 
 ## Related
 
-- [Finding failed journey sends and preparing a resend](/engagement/journey-failed-sends/): the second tool, built on the same two shared blocks
+- [Finding failed journey sends and preparing a resend](/engagement/journey-failed-sends/): the second tool, with the same login and setup
 - [Where AMPscript, SSJS and JavaScript can be saved](/engagement/code-persistence/)
 - [ssjs.guide](https://ssjs.guide) for the SSJS reference

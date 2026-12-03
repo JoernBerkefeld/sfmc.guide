@@ -74,6 +74,19 @@
                  */
                 const DAY = 86_400_000;
                 /**
+                 * Type of a send that journey history marks as failed.
+                 */
+                const TYPE_FAILED = 'Failed';
+                /**
+                 * Type of a send that Marketing Cloud skipped (held, unsubscribed ...).
+                 */
+                const TYPE_NOT_SENT = 'Not sent';
+                /**
+                 * Property that holds the type in a row of the resend file. No field of a data extension
+                 * can have this name, because it contains a line break.
+                 */
+                const TYPE_COLUMN = 'type\n';
+                /**
                  * Finds an element of this page by its id.
                  * @param {string} id The id of the element.
                  * @returns {HTMLElement} The element.
@@ -94,7 +107,7 @@
                  */
                 let journeys = [];
                 /**
-                 * What is on screen: the list of failed sends and the entry rows for the resend file.
+                 * What is on screen: the list of failed and skipped sends and the entry rows for the resend file.
                  */
                 const view = { columns: [], rows: [], entryColumns: [], entryRows: [] };
 
@@ -175,8 +188,160 @@
                 }
 
                 /**
-                 * Finds the failed email sends of the journey in the chosen days.
-                 * It then reads the entry rows of these contacts and shows both in one table.
+                 * Reads the skipped email sends of the journey (held, unsubscribed ...), which journey
+                 * history shows as complete. The server counts the send attempts per contact and email
+                 * activity. When it could not read everything in one request, the next request continues
+                 * and the counts are added up.
+                 * @param {string} activity Name of one email activity, or an empty text for all.
+                 * @param {number} from Start time in milliseconds.
+                 * @param {number} to End time in milliseconds.
+                 * @param {object} skipped Result to fill, so that what was read stays when a later request
+                 *     fails: items (one per contact and email activity), attempts (send attempts read),
+                 *     hasReasons (true when the server has a Not Sent data extension) and groups (groups of
+                 *     contacts, each with keys and sig, whose reasons may be asked for).
+                 * @returns {Promise<void>} Resolves when all skipped sends are read.
+                 */
+                async function loadNotSent(activity, from, to, skipped) {
+                    const byId = new Map();
+                    const items = skipped.items;
+                    let requestId = '';
+                    do {
+                        JT.status(
+                            statusElement,
+                            'Reading skipped sends ... ' +
+                                skipped.attempts +
+                                ' send attempts for ' +
+                                byId.size +
+                                ' contacts so far'
+                        );
+                        const data = await JT.call('notSent', {
+                            key: detail.key,
+                            version: detail.version,
+                            activity: activity,
+                            from: from,
+                            to: to,
+                            requestId: requestId
+                        });
+                        skipped.hasReasons = data.hasReasons;
+                        skipped.attempts += data.rows;
+                        if (data.hasReasons) {
+                            // the server signs the contacts of this answer in groups, in the order they
+                            // first appear; only such a group can be asked for its reasons
+                            const answerKeys = [];
+                            for (const item of data.items) {
+                                if (!answerKeys.includes(item.key)) {
+                                    answerKeys.push(item.key);
+                                }
+                            }
+                            for (const [position, group] of JT.chunks(answerKeys, data.keysPerSig).entries()) {
+                                skipped.groups.push({ keys: group, sig: data.keySigs[position] });
+                            }
+                        }
+                        for (const item of data.items) {
+                            const id = item.key + '\n' + item.activity;
+                            const known = byId.get(id);
+                            if (known) {
+                                known.attempts += item.attempts;
+                                known.first = Math.min(known.first, item.first);
+                                known.last = Math.max(known.last, item.last);
+                                known.sendIds = [...new Set([...known.sendIds, ...item.sendIds])];
+                            } else {
+                                byId.set(id, item);
+                                items.push(item);
+                            }
+                        }
+                        requestId = data.more ? data.requestId : '';
+                    } while (requestId);
+                }
+
+                /**
+                 * Adds the reason to every skipped send. Marketing Cloud gives no reason with a skipped
+                 * send, so it comes from the optional Not Sent data extension: the newest row of the
+                 * contact whose send belongs to the same email activity.
+                 * @param {object} skipped Skipped sends (see loadNotSent). Each item gets the property reason.
+                 * @returns {Promise<void>} Resolves when every item has its reason. When a request fails,
+                 *     the items without a reason so far say that it could not be read, and the error is
+                 *     thrown again.
+                 */
+                async function loadReasons(skipped) {
+                    const items = skipped.items;
+                    if (!skipped.hasReasons) {
+                        for (const item of items) {
+                            item.reason = 'no reason available: no Not Sent data extension configured';
+                        }
+                        return;
+                    }
+                    // the newest row per contact and send; a send belongs to one email activity
+                    const newest = new Map();
+                    /**
+                     * Gives every item the reason of its newest row.
+                     * @param {string} missing Text for an item without a row.
+                     * @returns {void}
+                     */
+                    const assign = function (missing) {
+                        for (const item of items) {
+                            let best;
+                            for (const sendId of item.sendIds) {
+                                const found = newest.get(item.key + '\n' + sendId);
+                                if (found && (!best || found.time > best.time)) {
+                                    best = found;
+                                }
+                            }
+                            item.reason = best ? best.reason : missing;
+                        }
+                    };
+                    try {
+                        await readReasons(skipped.groups, newest);
+                    } catch (error) {
+                        assign('reason could not be read');
+                        throw error;
+                    }
+                    assign('not in the Not Sent data extension');
+                }
+
+                /**
+                 * Reads the rows of the Not Sent data extension for groups of contacts and keeps the
+                 * newest row per contact and send.
+                 * @param {Array<{keys: Array<string>, sig: string}>} groups Groups of contacts with the
+                 *     signature the server gave for each.
+                 * @param {Map<string, {time: number, reason: string}>} newest Map to fill: contact and send,
+                 *     joined by a line break, lead to the newest row.
+                 * @returns {Promise<void>} Resolves when all groups are read.
+                 */
+                async function readReasons(groups, newest) {
+                    for (const [done, group] of groups.entries()) {
+                        JT.status(
+                            statusElement,
+                            'Reading reasons of skipped sends ... ' + done + ' of ' + groups.length + ' requests'
+                        );
+                        let requestId = '';
+                        do {
+                            const batch = await JT.call('notSentReasons', {
+                                keys: group.keys,
+                                sig: group.sig,
+                                requestId: requestId
+                            });
+                            for (const raw of batch.rows) {
+                                // field names of a data extension can differ in upper and lower case
+                                const row = {};
+                                for (const [name, value] of Object.entries(raw)) {
+                                    row[name.toLowerCase()] = value;
+                                }
+                                const id = row.subscriberkey + '\n' + row.sendid;
+                                const time = Date.parse(row.eventdate) || 0;
+                                const known = newest.get(id);
+                                if (!known || time >= known.time) {
+                                    newest.set(id, { time: time, reason: row.reason });
+                                }
+                            }
+                            requestId = batch.more ? batch.requestId : '';
+                        } while (requestId);
+                    }
+                }
+
+                /**
+                 * Finds the failed and the skipped email sends of the journey in the chosen days.
+                 * It then reads the entry rows of these contacts and shows all in one table.
                  * @returns {Promise<void>} Resolves when the result is on screen.
                  */
                 async function run() {
@@ -236,17 +401,68 @@
                         }
                     );
 
-                    // 2. the rows of these contacts in the entry data extension
+                    // 2. skipped email sends (journey history shows them as complete) and their reasons
+                    //    Both are extras: when one cannot be read, the failed sends are still shown and
+                    //    the note says what is missing.
+                    const skipped = { items: [], attempts: 0, hasReasons: false, groups: [] };
+                    const problems = [];
+                    try {
+                        await loadNotSent(activity, first.getTime(), Math.min(rangeEnd.getTime(), Date.now()), skipped);
+                    } catch (error) {
+                        if (error.fatal) {
+                            throw error;
+                        }
+                        problems.push(
+                            'The skipped sends could not be read completely (' +
+                                error.message +
+                                '), so lines of the type "' +
+                                TYPE_NOT_SENT +
+                                '" can be missing and their numbers of attempts can be too low.'
+                        );
+                    }
+                    try {
+                        await loadReasons(skipped);
+                    } catch (error) {
+                        if (error.fatal) {
+                            throw error;
+                        }
+                        problems.push(
+                            'The reasons of the skipped sends could not be read from the Not Sent data extension (' +
+                                error.message +
+                                ').'
+                        );
+                    }
+
+                    // 3. the rows of these contacts in the entry data extension
                     const de = detail.entry && detail.entry.de;
                     // the last entry row of each contact; the keys are text, as in the history rows
                     const rowByKey = new Map();
                     let severalRows = 0;
                     const entryRows = [];
+                    // per contact: "Failed", "Not sent" or both
+                    const typesByKey = new Map();
                     const keys = [];
-                    for (const historyRow of failed) {
-                        if (historyRow.ContactKey && !keys.includes(historyRow.ContactKey)) {
-                            keys.push(historyRow.ContactKey);
+                    /**
+                     * Notes that a contact has a send of this type.
+                     * @param {string} contactKey Subscriber key of the contact.
+                     * @param {string} type "Failed" or "Not sent".
+                     * @returns {void}
+                     */
+                    const addType = function (contactKey, type) {
+                        if (!contactKey) {
+                            return;
                         }
+                        if (!typesByKey.has(contactKey)) {
+                            typesByKey.set(contactKey, new Set());
+                            keys.push(contactKey);
+                        }
+                        typesByKey.get(contactKey).add(type);
+                    };
+                    for (const historyRow of failed) {
+                        addType(historyRow.ContactKey, TYPE_FAILED);
+                    }
+                    for (const item of skipped.items) {
+                        addType(item.key, TYPE_NOT_SENT);
                     }
                     let entryColumns = [];
                     if (de && de.keyField && keys.length > 0) {
@@ -268,6 +484,7 @@
                                 });
                                 for (const raw of batch.rows) {
                                     const contactKey = String(raw[de.keyField]);
+                                    raw[TYPE_COLUMN] = [...(typesByKey.get(contactKey) || [])].join(', ');
                                     entryRows.push(raw);
                                     if (rowByKey.has(contactKey)) {
                                         severalRows++;
@@ -280,35 +497,62 @@
                         entryColumns = fieldNames.map((name) => ({ key: name, label: name }));
                     }
 
-                    // 3. one line per failed send, with the entry row next to it
+                    // 4. one line per failed send and one per skipped contact and email activity,
+                    //    with the entry row next to it
                     view.columns = [
                         { key: 'ContactKey', label: 'Subscriber key' },
                         { key: 'ActivityName', label: 'Email activity' },
-                        { key: 'TransactionTime', label: 'Failed at' },
+                        { key: 'Type', label: 'Send type' },
+                        { key: 'TransactionTime', label: 'Last attempt' },
+                        { key: 'Attempts', label: 'Attempts' },
+                        { key: 'FirstTime', label: 'First attempt' },
                         { key: 'Reason', label: 'Reason' },
                         ...entryColumns.map((column) => ({ key: 'entry:' + column.key, label: column.label }))
                     ];
-                    view.rows = failed.map(function (historyRow) {
-                        const row = {
-                            ContactKey: historyRow.ContactKey,
-                            ActivityName: historyRow.ActivityName,
-                            TransactionTime: historyRow.TransactionTime,
-                            Reason: reason(historyRow['Result.Messages'])
-                        };
-                        const raw = rowByKey.get(String(historyRow.ContactKey)) || {};
+                    /**
+                     * Puts the entry row of the contact next to a line of the list.
+                     * @param {object} row Line of the list, with the property ContactKey.
+                     * @returns {object} The same line with the fields of the entry row.
+                     */
+                    const withEntry = function (row) {
+                        const raw = rowByKey.get(String(row.ContactKey)) || {};
                         for (const column of entryColumns) {
                             row['entry:' + column.key] = raw[column.key];
                         }
                         return row;
-                    });
-                    view.entryColumns = entryColumns;
+                    };
+                    view.rows = [
+                        ...failed.map((historyRow) =>
+                            withEntry({
+                                ContactKey: historyRow.ContactKey,
+                                ActivityName: historyRow.ActivityName,
+                                Type: TYPE_FAILED,
+                                TransactionTime: historyRow.TransactionTime,
+                                Attempts: 1,
+                                FirstTime: historyRow.TransactionTime,
+                                Reason: reason(historyRow['Result.Messages'])
+                            })
+                        ),
+                        ...skipped.items.map((item) =>
+                            withEntry({
+                                ContactKey: item.key,
+                                ActivityName: item.activity,
+                                Type: TYPE_NOT_SENT,
+                                TransactionTime: new Date(item.last).toISOString(),
+                                Attempts: item.attempts,
+                                FirstTime: new Date(item.first).toISOString(),
+                                Reason: item.reason
+                            })
+                        )
+                    ];
+                    view.entryColumns = [...entryColumns, { key: TYPE_COLUMN, label: 'Send type' }];
                     view.entryRows = entryRows;
                     JT.table($('result'), view.columns, view.rows);
                     $('result').hidden = false;
                     $('exportAll').hidden = view.rows.length === 0;
                     $('exportRows').hidden = view.entryRows.length === 0;
                     const missing = keys.length - rowByKey.size;
-                    const notes = [];
+                    const notes = [...problems];
                     if (!de || !de.keyField) {
                         notes.push(
                             'This journey has no entry data extension that can be read, so only the history is shown.'
@@ -322,11 +566,32 @@
                                 ' further entry rows belong to contacts that have more than one row in the entry data extension. Journey history does not say which row a failed send belongs to, so the resend file holds all rows of these contacts: check them before you import it.'
                         );
                     }
+                    const failedIds = new Set(
+                        failed.map((historyRow) => historyRow.ContactKey + '\n' + historyRow.ActivityName)
+                    );
+                    const both = skipped.items.filter((item) => failedIds.has(item.key + '\n' + item.activity)).length;
+                    if (both > 0) {
+                        notes.push(
+                            'Contacts with a failed and a skipped send of the same email activity: ' +
+                                both +
+                                '. The list shows a line for each send type.'
+                        );
+                    }
                     notes.push(
-                        'Journey history marks a send as failed for hard errors (for example an invalid address or a suppression list). Contacts skipped as held, unsubscribed or by an exclusion script are not marked as failed there.'
+                        'Send type "Failed": journey history marks the send as failed (hard errors, for example an invalid address or a suppression list). Send type "Not sent": Marketing Cloud skipped the send, for example because the contact is held or unsubscribed; journey history shows such a send as complete. A skipped contact has one line per email activity with the number of send attempts. The times of skipped sends are exact to the minute.'
                     );
                     note(notes.join(' '));
-                    JT.status(statusElement, failed.length + ' failed sends for ' + keys.length + ' contacts.');
+                    JT.status(
+                        statusElement,
+                        failed.length +
+                            ' failed sends and ' +
+                            skipped.items.length +
+                            ' skipped sends (' +
+                            skipped.attempts +
+                            ' attempts) for ' +
+                            keys.length +
+                            ' contacts.'
+                    );
                 }
 
                 $('journeySelect').addEventListener('change', JT.guard(statusElement, loadJourney));
