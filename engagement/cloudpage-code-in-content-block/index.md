@@ -121,13 +121,32 @@ If your page needs JavaScript in the browser, let AMPscript write the tags when 
 
 The block then contains no `<script>` element that could be removed, and the browser still receives one (tested).
 
-Loading the JavaScript from a file does not get around this. A `<script src="…">` is removed from a block exactly like an inline script, and so are `type="module"` and `type="application/ld+json"` scripts (tested). If you keep your JavaScript in a file, for example a CloudPages code resource, write the tag that loads it with AMPscript too:
+**Short pieces stay inline, longer code goes into a file.** The inline form is fine for a few lines that belong right at that spot, such as a call or a small handler. For anything longer, prefer a CloudPages code resource of the type JavaScript and load it from the block:
 
 ```html
 %%=Concat("<", "script src=", Char(34), "https://example.com/app.js", Char(34), ">")=%%%%=Concat("<", "/script>")=%%
 ```
 
-That expression is stored unchanged (tested). We did not test a page that loads its script this way.
+Why a file for longer code:
+
+- It is plain JavaScript. Editors, linters and formatters handle it without the caveats of the `Concat` form (see [the formatting warning](#keep-the-source-readable-lint-and-format-it) below).
+- The block stays short and readable.
+
+Two things to know:
+
+- **The tag that loads the file needs `Concat` too.** A `<script src="…">` is removed from a block exactly like an inline script, and so are `type="module"` and `type="application/ld+json"` scripts (tested). The expression above is stored unchanged (tested).
+- **You still need inline tags to call it.** A line that calls a function of the loaded file is a script of its own, so it needs the inline form from above.
+
+What we tested with a JavaScript code resource, a block that loads it and a landing page that loads the block:
+
+- **It works.** The published page contained the `<script src="…">` tag, the browser loaded the file (served as `application/javascript`) and ran it, and an inline script after it could use what the file had set.
+- **A code resource has to be published.** Before its first Publish the address answered "Not found".
+- **A change to it is a draft until you publish it again.** We updated the code over the API: the stored code and the CloudPages editor showed the new version at once, but the address kept serving the old one, also a minute later. After **Publish** in CloudPages the address served the new version.
+- **It has to be created in CloudPages.** A code resource created over the API has no address and cannot be opened in CloudPages (see [Where AMPscript, SSJS and JavaScript can be saved](/engagement/code-persistence/)).
+
+So the file brings the publish step back for the code that lives in it. That is the price for plain JavaScript. It fits code that changes rarely; code you change with every release is quicker to ship inline in the block.
+
+Not tested: a save in the CloudPages editor without Publish, and how long browsers keep the file (it is served with `Cache-Control: private`).
 
 ### AMPscript and SSJS run as if they were in the page
 
