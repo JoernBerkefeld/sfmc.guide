@@ -46,15 +46,16 @@ What a deployment tool can do with these:
 
 So the published page is a copy that is made when you press Publish. Changing the asset does not touch that copy. A block that the page loads with `ContentBlockByKey` is read at every request, which is why the setup on this page needs no publishing.
 
-## Why not keep the code in the page
+## What the move changes
 
-| | Code in the CloudPage | Code in a content block |
-|---|---|---|
-| Change the code | Editor or deployment, then **publish by hand** | Save or deploy the block. Live at once. |
-| Git history and review | The `webpage` asset can be retrieved and versioned | The block is a file in your repository |
-| Deploy with [mcdev](/tools/mcdev/) | Updates the code of an existing page as a draft | Creates and updates the block |
-| Same code on several business units | One deployment and one manual publish per page | One deployment per business unit |
-| Share code between pages | No | Yes, a page can load several blocks |
+Moving the code from the page into a block changes how you work with it:
+
+- **A change goes live without publishing.** Code in the page stays a draft after every change, whether you typed it in the editor or deployed it, until somebody opens CloudPages and presses Publish on that page. A block is read at every request, so saving or deploying it is enough.
+- **A release is one deployment per business unit.** With code in the pages, a release to DEV, QA and production ends with a round of clicks: one Publish per page and business unit. With blocks, the deployment is the release.
+- **Pages can share code.** Code in a page belongs to that page. A block can be loaded by several pages, so a login check or a stylesheet exists once.
+- **A deployment tool can create it.** [mcdev](/tools/mcdev/) creates and updates a block. It cannot create a CloudPage, so the page itself is still made by hand, once.
+
+One thing does not change: version control. The code of a page can be retrieved and kept in Git too (the `webpage` asset above). So Git history alone is no reason to move; the publish step is.
 
 ## Set it up
 
@@ -155,11 +156,13 @@ That is the point of this setup, and also its risk:
 
 ### Values that differ per business unit
 
-A MID, a subdomain or a client secret should not be written into the file you commit. A pattern that works:
+A subdomain or a client secret should not be written into the file you commit. A pattern that works:
 
-1. Write placeholders such as `__MY_MID__` into the source file.
+1. Write placeholders such as `__MY_SUBDOMAIN__` into the source file.
 2. Let a small build script copy the file into the `deploy/` folder and replace the placeholders. It reads secrets from a file that Git ignores.
 3. Deploy the result. mcdev's `deploy/` folder is usually ignored by Git as well, so the filled-in file never reaches the repository.
+
+The MID needs no placeholder. The personalization string `%%memberid%%` gives the MID of the business unit the page runs in.
 
 ### Protecting the page
 
@@ -170,7 +173,20 @@ A published CloudPage is public. If it shows data, protect it in its code:
 
 ### Keep the source readable: lint and format it
 
-Code that only exists in Content Builder is never checked by a tool. Once the block is a file, you can check it like any other code. This is how the tools on this site are kept:
+Code in a content block can be checked in two places: in Marketing Cloud's own editor while you type, and as a file before you deploy it.
+
+**In the editor: [SFMC UX Tools](/tools/chrome-sfmc-ux-tools/).** This Chrome extension works inside the code editors of Content Builder and CloudPages:
+
+- It shows AMPscript and SSJS in colour, suggests functions and explains them when you rest the mouse on one.
+- It underlines mistakes before you save, such as a misspelt function or a missing bracket, and offers a fix where it knows one.
+- It tidies the code with one click.
+- It marks a browser `<script>` in a content block, because Marketing Cloud removes that script when the block is saved. That is the trap the `Concat` form above works around.
+
+It needs no setup beyond installing it, so it also helps colleagues who never leave the browser.
+
+{% include callout.html type="warning" title="Do not format a block that holds the Concat form" content="A formatter does not know that the lines between the two `Concat` expressions are JavaScript. It treats them as running text and joins them into long lines. We ran prettier-plugin-sfmc on such a block: a script of ten lines came back as two. The code still ran in that case, but a `//` comment in it would now swallow everything after it on its line. So do not press the tidy button or **Shift+Alt+F** on such a block in Content Builder, and keep format-on-save away from the deployed file. Format the source with its normal `<script>` tags instead (see below). We tested this with Prettier and its SFMC plugin, not with the button of the extension." %}
+
+**As a file: lint and format.** Once the block is a file in your repository, you can check it like any other code. This is how the tools on this site are kept:
 
 1. **Write the source with normal `<script>` tags.** Editors, [Prettier](https://prettier.io/) and [ESLint](https://eslint.org/) understand that. The `Concat` form above is hard to read and confuses formatters: Prettier treats the JavaScript between two AMPscript expressions as plain text and reflows it.
 2. **Format it with [prettier-plugin-sfmc](/tools/prettier-plugin-sfmc/)** and **lint it with [eslint-plugin-sfmc](/tools/eslint-plugin-sfmc/).** The ESLint plugin knows what the server-side JavaScript of Marketing Cloud can and cannot do, and its README shows how to combine it with eslint-plugin-unicorn.
