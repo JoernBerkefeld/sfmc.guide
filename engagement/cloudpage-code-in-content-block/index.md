@@ -40,11 +40,13 @@ mcdev r <credential>/<businessUnit> -m asset-webstudio
 
 What a deployment tool can do with these:
 
-- **It cannot create a CloudPage.** The page has to be created in CloudPages by hand. That is what the mcdev documentation says; we did not try to create one.
+- **It cannot create a CloudPage.** The page has to be created in CloudPages by hand. There is no public API for it. CloudPages creates and saves its items through an internal endpoint of its own app, which mcdev does not use. An asset created through the public asset API is not a CloudPage: it gets no address, and CloudPages cannot open it (tested with code resources).
 - **It can update the code** (tested with mcdev 10.3.1). Deploying the `webpage` asset with changed code works. The `landingpage` asset with the URL is not what you update.
 - **The update is a draft** (tested). After the deploy, the CloudPages editor showed the new code. The live page still answered with the old code, also a minute later. Only after **Schedule/Publish → Publish** in CloudPages did the live page show the change.
 
 So the published page is a copy that is made when you press Publish. Changing the asset does not touch that copy. A block that the page loads with `ContentBlockByKey` is read at every request, which is why the setup on this page needs no publishing.
+
+Ivan Razine described this split in June 2024 on the blog ampscript.xyz, in the post [How to use Marketing Cloud API to interact with CloudPages](https://ampscript.xyz/how-tos/how-to-use-marketing-cloud-api-to-interact-with-cloudpages/): the API reaches the content of a CloudPage, which is an asset, but not the page itself. A changed page has to be republished in CloudPages, and there is no API call to publish, unpublish, delete or schedule one. Our tests in December 2026 found the same.
 
 ## What the move changes
 
@@ -225,6 +227,7 @@ The code shown on the pages listed below is the output of step 3: what you can p
 - [Who entered a journey, and which journeys a contact is in](/engagement/journey-contacts/) and [Finding failed journey sends](/engagement/journey-failed-sends/): two CloudPage tools with a shared library block and a Marketing Cloud login.
 - [MobilePush](/engagement/mobilepush/): a check page for app developers.
 
-## Credit
+## Related
 
-Keeping CloudPage code in a code snippet and loading it by key is the setup the [mcdev documentation on Git-based deployments](https://github.com/Accenture/sfmc-devtools/wiki/06.d-~-Git-based-deployments-and-CICD) recommends for CloudPages. This page adds what we found when we used it.
+- [How to use Marketing Cloud API to interact with CloudPages](https://ampscript.xyz/how-tos/how-to-use-marketing-cloud-api-to-interact-with-cloudpages/) by Ivan Razine on ampscript.xyz: what the API can and cannot do with a CloudPage.
+- [mcdev documentation on Git-based deployments](https://github.com/Accenture/sfmc-devtools/wiki/06.d-~-Git-based-deployments-and-CICD): the same setup for CloudPages, the code in a code snippet that is loaded by key, as part of a full deployment pipeline.
