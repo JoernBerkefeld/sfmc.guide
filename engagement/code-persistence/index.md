@@ -123,7 +123,9 @@ Saved in the CloudPages editor, all six code resource types keep a client-side `
 
 Watching the stored item once per second during an editor save hints at why the two differ. For the CSS, JSON and RSS resources, a version without the `<script>` was stored first, and about a second later the full text, which stays. For the other three types only the final version was caught.
 
-So if you deploy code resources by API, for example with a deployment tool, any `<script>` tag inside them is lost. The normal content of a JavaScript code resource is plain JavaScript without a `<script>` tag, and that case was not part of this test.
+The reason is the route. The CloudPages editor does not save through the public asset API. Its Save button calls an internal CloudPages endpoint, and that endpoint keeps the tag. Internal endpoints are not meant for outside tools, so there is nothing a deployment tool can switch on to get the editor's behaviour.
+
+So if you create or update code resources by API (for example with mcdev, or with your own calls to the asset API), any `<script>` tag inside them is removed. The way around it is the one from the table above: don't write the tag as one piece, let AMPscript put it together when the content is rendered. That was tested in content blocks; in code resources it was not tested. The normal content of a JavaScript code resource is plain JavaScript without a `<script>` tag, and that case was not part of this test.
 
 ### Rich text editors store tags as text
 
