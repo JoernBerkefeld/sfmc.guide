@@ -1,0 +1,12 @@
+{% comment %}
+  Inline SVG diagram with caption and a link to its editable draw.io file.
+  Usage: {% include diagram.html set="deployments" name="hotfix" caption="Text in Markdown." %}
+  Files: _includes/diagrams/<set>/<name>.svg and assets/diagrams/<set>/<name>.drawio,
+  both written by scripts/build-deployment-diagrams.mjs.
+{% endcomment %}
+<figure class="dg" id="diagram-{{ include.name }}">
+<div class="dg-scroll">
+{% include diagrams/{{ include.set }}/{{ include.name }}.svg %}
+</div>
+<figcaption>{{ include.caption | markdownify | remove: '<p>' | remove: '</p>' | strip }} <a href="/assets/diagrams/{{ include.set }}/{{ include.name }}.drawio" download>Download as draw.io file</a></figcaption>
+</figure>

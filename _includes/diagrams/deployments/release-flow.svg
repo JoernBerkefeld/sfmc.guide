@@ -1,0 +1,41 @@
+<svg class="dg-svg" viewBox="0 0 760 345" width="760" height="345" role="img" aria-labelledby="dg-release-flow-title dg-release-flow-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="dg-release-flow-title">A release moving through the environment branches</title>
+<desc id="dg-release-flow-desc">A feature branch is merged into dev. The release branch release/2026-12 is cut from dev. For each environment the release branch gets a commit with the package built by createDeltaPkg, is merged into sit, then uat, then prod through pull requests, and each environment branch is merged back down into dev.</desc>
+<defs><marker id="dg-release-flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0 0L10 5L0 10z"/></marker></defs>
+<text class="dg-text dg-mono dg-strong dg-t-prod" x="10" y="44" font-size="12">prod</text><path class="dg-lane dg-t-prod" d="M130 40L750 40"/>
+<text class="dg-text dg-mono dg-strong dg-t-uat" x="10" y="94" font-size="12">uat</text><path class="dg-lane dg-t-uat" d="M130 90L750 90"/>
+<text class="dg-text dg-mono dg-strong dg-t-sit" x="10" y="144" font-size="12">sit</text><path class="dg-lane dg-t-sit" d="M130 140L750 140"/>
+<text class="dg-text dg-mono dg-strong dg-t-release" x="10" y="194" font-size="12">release/2026-12</text><path class="dg-lane dg-t-release" d="M300 190L750 190"/>
+<text class="dg-text dg-mono dg-strong dg-t-dev" x="10" y="244" font-size="12">dev</text><path class="dg-lane dg-t-dev" d="M130 240L750 240"/>
+<text class="dg-text dg-mono dg-strong dg-t-neutral" x="10" y="294" font-size="12">feature/*</text><path class="dg-lane dg-t-neutral" d="M150 290L300 290"/>
+<path class="dg-line dg-t-neutral" d="M150 240C175 240 175 290 200 290" stroke-width="2"/>
+<path class="dg-line dg-t-neutral" d="M240 290C270 290 270 240 300 240" stroke-width="2"/>
+<path class="dg-line dg-t-release" d="M300 240C320 240 320 190 340 190" stroke-width="2"/>
+<path class="dg-line dg-t-release" d="M340 190C365 190 365 140 390 140" stroke-width="2"/>
+<path class="dg-line dg-t-sit dg-dashed" d="M390 140C420 140 420 240 450 240" stroke-width="2"/>
+<path class="dg-line dg-t-release" d="M480 190C505 190 505 90 530 90" stroke-width="2"/>
+<path class="dg-line dg-t-uat dg-dashed" d="M530 90C555 90 555 240 580 240" stroke-width="2"/>
+<path class="dg-line dg-t-release" d="M620 190C640 190 640 40 660 40" stroke-width="2"/>
+<path class="dg-line dg-t-prod dg-dashed" d="M660 40C680 40 680 240 700 240" stroke-width="2"/>
+<circle class="dg-commit dg-t-dev" cx="150" cy="240" r="7"/>
+<circle class="dg-commit dg-t-neutral" cx="200" cy="290" r="7"/>
+<circle class="dg-commit dg-t-neutral" cx="240" cy="290" r="7"/>
+<circle class="dg-commit dg-t-dev" cx="300" cy="240" r="7"/>
+<circle class="dg-commit dg-t-release" cx="340" cy="190" r="7"/>
+<circle class="dg-commit dg-t-sit" cx="390" cy="140" r="7"/>
+<circle class="dg-commit dg-t-dev" cx="450" cy="240" r="7"/>
+<circle class="dg-commit dg-t-release" cx="480" cy="190" r="7"/>
+<circle class="dg-commit dg-t-uat" cx="530" cy="90" r="7"/>
+<circle class="dg-commit dg-t-dev" cx="580" cy="240" r="7"/>
+<circle class="dg-commit dg-t-release" cx="620" cy="190" r="7"/>
+<circle class="dg-commit dg-t-prod" cx="660" cy="40" r="7"/>
+<circle class="dg-commit dg-t-dev" cx="700" cy="240" r="7"/>
+<text class="dg-text" x="340" y="212" font-size="11" text-anchor="middle">build SIT</text>
+<text class="dg-text" x="480" y="212" font-size="11" text-anchor="middle">build UAT</text>
+<text class="dg-text" x="620" y="212" font-size="11" text-anchor="middle">build PROD</text>
+<text class="dg-text dg-t-sit" x="400" y="128" font-size="11" text-anchor="start">deploy SIT</text>
+<text class="dg-text dg-t-uat" x="540" y="78" font-size="11" text-anchor="start">deploy UAT</text>
+<text class="dg-text dg-t-prod" x="650" y="28" font-size="11" text-anchor="end">deploy PROD</text>
+<text class="dg-text" x="220" y="312" font-size="11" text-anchor="middle">one per ticket</text>
+<text class="dg-text" x="10" y="336" font-size="11" text-anchor="start">solid: pull request merge · dashed: down-merge into lower branches</text>
+</svg>

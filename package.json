@@ -26,6 +26,7 @@
     "format:check": "prettier --check .",
     "format:code-samples": "prettier --write \"code-samples/**/*.html\"",
     "generate:code-samples": "node scripts/build-code-samples.mjs",
+    "generate:deployment-diagrams": "node scripts/build-deployment-diagrams.mjs",
     "pictures:code-samples": "node scripts/code-sample-pictures.mjs"
   },
   "devDependencies": {

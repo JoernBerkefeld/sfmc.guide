@@ -125,7 +125,9 @@ Watching the stored item once per second during an editor save hints at why the 
 
 The reason is the route. The CloudPages editor does not save through the public asset API. Its Save button calls an internal CloudPages endpoint, and that endpoint keeps the tag. Internal endpoints are not meant for outside tools, so there is nothing a deployment tool can switch on to get the editor's behaviour.
 
-So if you create or update code resources by API (for example with mcdev, or with your own calls to the asset API), any `<script>` tag inside them is removed. The way around it is the one from the table above: don't write the tag as one piece, let AMPscript put it together when the content is rendered. That was tested in content blocks; in code resources it was not tested. The normal content of a JavaScript code resource is plain JavaScript without a `<script>` tag, and that case was not part of this test.
+So if you create or update code resources by API (for example with mcdev, or with your own calls to the asset API), any `<script>` tag inside them is removed. The way around it is the one from the table above: don't write the tag as one piece, let AMPscript put it together when the content is rendered. This works in code resources too. Both a tag written by AMPscript inline (`%%=Concat("<", "script>…<", "/script>")=%%`) and one that loads a file were stored as sent in all six code resource types, on create (`POST`) and on update (`PATCH`). A published JavaScript code resource with that content served a working `<script>…</script>`, so AMPscript runs in code resources when they are delivered.
+
+One more thing to know if you create code resources by API: the CloudPages app cannot open them. Opening one fails with "Asset … not found", because CloudPages keeps its own record of every code resource it created (it holds the URL) and an asset created through the API has none. Updating a code resource that was first created in CloudPages works. The normal content of a JavaScript code resource is plain JavaScript without a `<script>` tag, and that case was not part of this test.
 
 ### Rich text editors store tags as text
 
@@ -199,7 +201,8 @@ File naming patterns of imports, extracts and file transfers use personalization
 - **Reading back:** after every save, the stored item was read through the REST API and the text between the markers compared with what was sent (line endings ignored). For CloudPages code resources the item was read once per second during the save.
 - **Script activities:** created with `POST /automation/v1/scripts` and in the Automation Studio editor, read back with `GET /automation/v1/scripts/{id}`. For the run, one automation with one script activity was started twice (the second run added the `Concat` case, the other results were the same); the script wrote each call's result into a data extension, which was read back through the REST API.
 - **Send contexts:** the list of send-time fields comes from a full retrieve of another business unit (not the test business unit) with the deployment tool mcdev; it was not tested.
-- **Not tested:** whether the code runs when an email is sent or a page is published, and a JavaScript code resource with plain JavaScript (no `<script>` tag).
+- **Workaround in code resources (4 December 2026):** one new asset per code resource type, created by API with the AMPscript-written inline tag and then updated by API to the variant that loads a file, both read back. Then the JavaScript code resource created in CloudPages was updated by API to the inline variant, published in CloudPages, and its URL fetched.
+- **Not tested:** whether the code runs when an email is sent or a landing page is published, and a JavaScript code resource with plain JavaScript (no `<script>` tag).
 - **Browser extensions:** an extension that rewrites or formats editor content on save can change what gets stored. Format-on-save features were switched off for the test.
 
 </details>

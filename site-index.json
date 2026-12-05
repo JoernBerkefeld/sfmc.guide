@@ -1484,6 +1484,13 @@
     "description": "Data transforms through the native API and sf-plugin-data: the standard CLI has no transform type, the API reads, creates, replaces and deletes them, and the plugin keeps them as files."
   },
   {
+    "name": "Deploying Engagement with SFMC DevTools: DEV, SIT, UAT and PROD",
+    "url": "/engagement/deployments/",
+    "section": "Engagement",
+    "type": "page",
+    "description": "How a team moves Marketing Cloud Engagement changes from DEV through SIT and UAT to production with mcdev, Git and one branch per environment, why every business unit is stored in Git, how hotfixes work, and which alternatives exist."
+  },
+  {
     "name": "DLO-DMO-mapping",
     "url": "/next/data-cloud-devops/dlo-dmo-mapping/",
     "section": "Data Cloud DevOps",

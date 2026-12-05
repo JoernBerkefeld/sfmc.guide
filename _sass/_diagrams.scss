@@ -1,0 +1,81 @@
+// Inline SVG diagrams built by scripts/build-deployment-diagrams.mjs.
+// Every colour comes from the theme variables, so the diagrams follow light and dark mode.
+
+@use "variables" as *;
+
+.dg {
+  margin: 1.5rem 0;
+
+  .dg-scroll {
+    overflow-x: auto;
+    border: 1px solid var(--border-muted);
+    border-radius: 8px;
+    background: var(--bg-surface);
+    padding: 0.75rem;
+  }
+
+  .dg-svg {
+    display: block;
+    width: 100%;
+    min-width: 640px;
+    height: auto;
+    font-family: inherit;
+  }
+
+  figcaption {
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+  }
+}
+
+.dg-svg {
+  --dg-hotfix: #be185d;
+
+  .dg-t-neutral { --dg-c: var(--text-muted); }
+  .dg-t-parent { --dg-c: var(--color-purple); }
+  .dg-t-dev { --dg-c: var(--accent-primary); }
+  .dg-t-sit { --dg-c: var(--color-success); }
+  .dg-t-uat { --dg-c: var(--color-warning); }
+  .dg-t-prod { --dg-c: var(--color-danger); }
+  .dg-t-release { --dg-c: var(--color-orange); }
+  .dg-t-hotfix { --dg-c: var(--dg-hotfix); }
+
+  .dg-box {
+    fill: color-mix(in srgb, var(--dg-c) 10%, var(--bg-surface));
+    stroke: var(--dg-c);
+    stroke-width: 1.5;
+  }
+
+  .dg-box.dg-group {
+    fill: none;
+    stroke: var(--border-default);
+  }
+
+  .dg-box.dg-dashed {
+    fill: none;
+    stroke: var(--text-muted);
+  }
+
+  .dg-dashed { stroke-dasharray: 5 4; }
+
+  .dg-text {
+    fill: var(--text-primary);
+    font-size: 12px;
+  }
+
+  .dg-text.dg-sub { fill: var(--text-secondary); font-size: 11px; }
+  .dg-text.dg-strong { font-weight: 700; }
+  .dg-text.dg-mono { font-family: $font-mono; }
+  .dg-text.dg-t-dev, .dg-text.dg-t-sit, .dg-text.dg-t-uat, .dg-text.dg-t-prod,
+  .dg-text.dg-t-parent, .dg-text.dg-t-release, .dg-text.dg-t-hotfix { fill: var(--dg-c); }
+
+  .dg-line { fill: none; stroke: var(--dg-c); }
+  .dg-lane { fill: none; stroke: var(--dg-c); stroke-width: 3; opacity: 0.45; }
+  .dg-commit { fill: var(--bg-surface); stroke: var(--dg-c); stroke-width: 3; }
+  .dg-head { fill: var(--text-muted); }
+}
+
+[data-theme='dark'] .dg-svg {
+  --dg-hotfix: #f472b6;
+}

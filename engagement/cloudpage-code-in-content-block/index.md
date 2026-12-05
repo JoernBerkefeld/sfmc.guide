@@ -5,6 +5,8 @@ description: "Keep the code of a CloudPage in a Content Builder code snippet blo
 parent: Engagement
 parent_url: /engagement/
 permalink: /engagement/cloudpage-code-in-content-block/
+post_image: /assets/images/cloudpage-code-in-content-block.jpg
+post_image_alt: "Cartoon fox with a jetpack carries a code block straight to a live web page, past pages queueing at a Publish counter."
 platforms:
   - engagement
 ---
