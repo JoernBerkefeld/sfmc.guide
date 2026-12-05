@@ -40,3 +40,14 @@ test('deployments diagrams: generated files are current and every included diagr
     assert.match(drawio, /^<mxfile [^>]*><diagram /);
   }
 });
+
+test('diagram include: download link and "Open in draw.io" link for the same file', () => {
+  const include = read('_includes', 'diagram.html');
+  assert.match(include, /<a href="\{\{ drawio_path \}\}" download>Download as draw\.io file<\/a>/);
+  assert.match(include, /href="https:\/\/app\.diagrams\.net\/\?splash=0#U\{\{ drawio_path \| absolute_url \| uri_escape \}\}"/);
+  assert.match(include, /data-drawio-src="\{\{ drawio_path \}\}"[^>]*>Open in draw\.io ↗<\/a>/);
+  // main.js turns the click into the #R raw-XML form, as the Pipeline Builder does.
+  const main = read('assets', 'js', 'main.js');
+  assert.match(main, /a\[data-drawio-src\]/);
+  assert.match(main, /'#R' \+ encodeURIComponent\(xml\)/);
+});

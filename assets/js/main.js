@@ -239,4 +239,35 @@
     }
   });
 
+  // ── Diagram "Open in draw.io" links (_includes/diagram.html) ───────────────
+  // Sends the .drawio XML in the #R hash, like the Pipeline Builder, so it also works
+  // on a local preview. Without JS, the href's #U form loads the published file instead.
+
+  document.addEventListener('click', function (e) {
+    var link = e.target.closest && e.target.closest('a[data-drawio-src]');
+    if (!link) return;
+    e.preventDefault();
+    var win = window.open('', '_blank');
+    fetch(link.getAttribute('data-drawio-src'))
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.text();
+      })
+      .then(function (xml) {
+        var url = 'https://app.diagrams.net/?splash=0&title=' +
+          encodeURIComponent(link.getAttribute('data-drawio-title') || 'diagram.drawio') +
+          '#R' + encodeURIComponent(xml);
+        if (win) {
+          win.opener = null;
+          win.location.href = url;
+        } else {
+          window.location.href = url;
+        }
+      })
+      .catch(function () {
+        if (win) win.close();
+        window.open(link.href, '_blank', 'noopener');
+      });
+  });
+
 })();

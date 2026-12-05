@@ -191,6 +191,19 @@
     }
 
     /**
+     * LIKE pattern for mcdev data verification keys built from an automation key with the suffix:
+     * `<automationKey>__s<step>.<order>` (e.g. `_DEV` → `%[_]DEV[_][_]s%` matches
+     * `Daily_Import_DEV__s1.2`). Narrower than a generic mid-key band, which would also match
+     * keys of other environments that merely contain the suffix.
+     *
+     * @param {string} suffix BU suffix including the separator
+     * @returns {string} verification-key pattern
+     */
+    function suffixVerificationPattern(suffix) {
+        return '%' + likeEscape(suffix) + '[_][_]s%';
+    }
+
+    /**
      * Return a shallow copy of an object without any `mpb_`-prefixed keys.
      *
      * @param {object} object object to prune
@@ -899,8 +912,9 @@
                 branchMap[sourceMlName] = targetMlName;
 
                 // Optional shared-DE parent pair for this lineage group (same infix / branch as the child).
-                // Filter is ends-only on the source BU's suffix so each parent pair isolates that hop's
-                // keys (e.g. `_DEV` → `%[_]DEV`) without a contained mid-key band or a lower-env exclude.
+                // Filter matches the source BU's suffix at the end of the key (e.g. `_DEV` → `%[_]DEV`)
+                // plus the data verification keys of automations with that suffix (`%[_]DEV[_][_]s%`),
+                // without a generic mid-key band or a lower-env exclude.
                 if (state.sharedDEs) {
                     const parentSourceName =
                         MPB + 'deployment-' + branch + infix + '-parent-source';
@@ -910,7 +924,16 @@
                     const sourceSuffix =
                         suffixes[group.source] || separator + slug(sourceEnvironment);
                     const parentSource = {
-                        filter: { include: { key: { '*': [suffixEndPattern(sourceSuffix)] } } },
+                        filter: {
+                            include: {
+                                key: {
+                                    '*': [
+                                        suffixEndPattern(sourceSuffix),
+                                        suffixVerificationPattern(sourceSuffix),
+                                    ],
+                                },
+                            },
+                        },
                         [cred + '/_ParentBU_']: sourceMarketNames.get(group.source),
                     };
                     const targetParentMarkets = Array.from(group.targets, (reference) =>

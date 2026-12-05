@@ -8,5 +8,6 @@
 <div class="dg-scroll">
 {% include diagrams/{{ include.set }}/{{ include.name }}.svg %}
 </div>
-<figcaption>{{ include.caption | markdownify | remove: '<p>' | remove: '</p>' | strip }} <a href="/assets/diagrams/{{ include.set }}/{{ include.name }}.drawio" download>Download as draw.io file</a></figcaption>
+{% assign drawio_path = '/assets/diagrams/' | append: include.set | append: '/' | append: include.name | append: '.drawio' %}
+<figcaption>{{ include.caption | markdownify | remove: '<p>' | remove: '</p>' | strip }} <a href="{{ drawio_path }}" download>Download as draw.io file</a> · <a href="https://app.diagrams.net/?splash=0#U{{ drawio_path | absolute_url | uri_escape }}" target="_blank" rel="noopener" data-drawio-src="{{ drawio_path }}" data-drawio-title="{{ include.name }}.drawio">Open in draw.io ↗</a></figcaption>
 </figure>

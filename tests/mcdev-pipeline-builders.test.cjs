@@ -343,8 +343,13 @@ test('buildConfig parent pipeline uses a stringLike include filter with [_] sepa
   const parentSource = out.marketList['mpb_deployment-sit-parent-source'];
   assert.ok(parentSource, 'parent-source marketList exists when sharedDEs is on');
   const patterns = parentSource.filter.include.key['*'];
-  // Ends-only on the source BU's suffix (`_DEV` → `%[_]DEV`). No contained mid-key band.
-  assert.deepEqual(patterns, ['%[_]DEV'], 'the include is ends-only on the source BU suffix');
+  // The source BU's suffix at the end of the key (`_DEV` → `%[_]DEV`), plus data verification keys
+  // (`<automationKey>__s<step>.<order>`). No generic mid-key band.
+  assert.deepEqual(
+    patterns,
+    ['%[_]DEV', '%[_]DEV[_][_]s%'],
+    'the include matches the suffix at the end and verification keys',
+  );
   assert.equal(parentSource.filter.exclude, undefined, 'no redundant lower-env exclude band');
   // _ParentBU_ self-reference present, pointing at the source BU's child market (reused, no _parent).
   const parentKey = Object.keys(parentSource).find((k) => k.endsWith('/_ParentBU_'));
@@ -364,8 +369,8 @@ test('buildConfig parent bands follow each hop (QA→UAT hop bands on each sourc
   assert.ok(eunSource, 'a parent-source exists for the EUN_QA group');
   assert.ok(eusSource, 'a parent-source exists for the EUS_QA group');
   // Suffixes from sampleWizardState(): EUN_QA=_QAN, EUS_QA=_QAS.
-  assert.deepEqual(eunSource.filter.include.key['*'], ['%[_]QAN']);
-  assert.deepEqual(eusSource.filter.include.key['*'], ['%[_]QAS']);
+  assert.deepEqual(eunSource.filter.include.key['*'], ['%[_]QAN', '%[_]QAN[_][_]s%']);
+  assert.deepEqual(eusSource.filter.include.key['*'], ['%[_]QAS', '%[_]QAS[_][_]s%']);
   assert.equal(eunSource['ssjs/_ParentBU_'], 'mpb_QA_EUN_QA');
   assert.equal(eusSource['ssjs/_ParentBU_'], 'mpb_QA_EUS_QA');
   const eunTarget = out.marketList['mpb_deployment-uat-EUN_QA-parent-target'];
@@ -699,15 +704,15 @@ test('buildConfig on the gold config emits one parent pair per lineage group whe
   }
   assert.deepEqual(
     out.marketList['mpb_deployment-uat-EUN_QA-parent-source'].filter.include.key['*'],
-    ['%[_]QAN'],
+    ['%[_]QAN', '%[_]QAN[_][_]s%'],
   );
   assert.deepEqual(
     out.marketList['mpb_deployment-uat-EUS_QA-parent-source'].filter.include.key['*'],
-    ['%[_]QAS'],
+    ['%[_]QAS', '%[_]QAS[_][_]s%'],
   );
   assert.deepEqual(
     out.marketList['mpb_deployment-uat-QA_Regional-parent-source'].filter.include.key['*'],
-    ['%[_]QAR'],
+    ['%[_]QAR', '%[_]QAR[_][_]s%'],
   );
   assert.equal(
     out.marketList['mpb_deployment-uat-EUN_QA-parent-target']['R1/_ParentBU_'],
@@ -731,10 +736,11 @@ test('buildConfig on the gold config emits one parent pair per lineage group whe
   );
   assert.deepEqual(out.marketList['mpb_deployment-qa-SIT-parent-source'].filter.include.key['*'], [
     '%[_]SIT',
+    '%[_]SIT[_][_]s%',
   ]);
   assert.deepEqual(
     out.marketList['mpb_deployment-qa-SIT_Regional-parent-source'].filter.include.key['*'],
-    ['%[_]SITR'],
+    ['%[_]SITR', '%[_]SITR[_][_]s%'],
   );
 });
 
@@ -804,10 +810,10 @@ test('buildConfig parent pairs mirror child lineage groups (A/B/C hop shape)', (
   // A) DEV→SIT — two parent pairs, each banding on that source BU's suffix.
   const sitDevelopment = out.marketList['mpb_deployment-sit-DEV-parent-source'];
   const sitReg = out.marketList['mpb_deployment-sit-DEV_Regional-parent-source'];
-  assert.deepEqual(sitDevelopment.filter.include.key['*'], ['%[_]DEV']);
+  assert.deepEqual(sitDevelopment.filter.include.key['*'], ['%[_]DEV', '%[_]DEV[_][_]s%']);
   assert.equal(sitDevelopment[parentKey], 'mpb_DEV_DEV');
   assert.equal(out.marketList['mpb_deployment-sit-DEV-parent-target'][parentKey], 'mpb_SIT_SIT');
-  assert.deepEqual(sitReg.filter.include.key['*'], ['%[_]RDEV']);
+  assert.deepEqual(sitReg.filter.include.key['*'], ['%[_]RDEV', '%[_]RDEV[_][_]s%']);
   assert.equal(sitReg[parentKey], 'mpb_DEV_DEV_Regional');
   assert.equal(
     out.marketList['mpb_deployment-sit-DEV_Regional-parent-target'][parentKey],
@@ -816,14 +822,14 @@ test('buildConfig parent pairs mirror child lineage groups (A/B/C hop shape)', (
 
   // B) SIT→QA — SIT fans out to two QA BUs (array); regional is 1:1 string.
   const qaSit = out.marketList['mpb_deployment-qa-SIT-parent-source'];
-  assert.deepEqual(qaSit.filter.include.key['*'], ['%[_]SIT']);
+  assert.deepEqual(qaSit.filter.include.key['*'], ['%[_]SIT', '%[_]SIT[_][_]s%']);
   assert.equal(qaSit[parentKey], 'mpb_SIT_SIT');
   assert.deepEqual(out.marketList['mpb_deployment-qa-SIT-parent-target'][parentKey], [
     'mpb_QA_EUN_QA',
     'mpb_QA_EUS_QA',
   ]);
   const qaReg = out.marketList['mpb_deployment-qa-SIT_Regional-parent-source'];
-  assert.deepEqual(qaReg.filter.include.key['*'], ['%[_]RSIT']);
+  assert.deepEqual(qaReg.filter.include.key['*'], ['%[_]RSIT', '%[_]RSIT[_][_]s%']);
   assert.equal(
     out.marketList['mpb_deployment-qa-SIT_Regional-parent-target'][parentKey],
     'mpb_QA_QA_Regional',
@@ -832,7 +838,7 @@ test('buildConfig parent pairs mirror child lineage groups (A/B/C hop shape)', (
   // C) QA→UAT — three 1:1 parent pairs.
   assert.deepEqual(
     out.marketList['mpb_deployment-uat-EUN_QA-parent-source'].filter.include.key['*'],
-    ['%[_]QA'],
+    ['%[_]QA', '%[_]QA[_][_]s%'],
   );
   assert.equal(
     out.marketList['mpb_deployment-uat-EUN_QA-parent-target'][parentKey],
@@ -840,7 +846,7 @@ test('buildConfig parent pairs mirror child lineage groups (A/B/C hop shape)', (
   );
   assert.deepEqual(
     out.marketList['mpb_deployment-uat-EUS_QA-parent-source'].filter.include.key['*'],
-    ['%[_]QAS'],
+    ['%[_]QAS', '%[_]QAS[_][_]s%'],
   );
   assert.equal(
     out.marketList['mpb_deployment-uat-EUS_QA-parent-target'][parentKey],
@@ -848,7 +854,7 @@ test('buildConfig parent pairs mirror child lineage groups (A/B/C hop shape)', (
   );
   assert.deepEqual(
     out.marketList['mpb_deployment-uat-QA_Regional-parent-source'].filter.include.key['*'],
-    ['%[_]RQA'],
+    ['%[_]RQA', '%[_]RQA[_][_]s%'],
   );
   assert.equal(
     out.marketList['mpb_deployment-uat-QA_Regional-parent-target'][parentKey],
@@ -7149,4 +7155,33 @@ test('matchMarketsForPipeline: an unknown sourceMarketName leaves everything unm
   );
   assert.deepEqual(controller.state.wizardState.marketVariables, {}, 'no vars written');
   assert.deepEqual(controller.state.wizardState.suffixes, {}, 'no suffixes written');
+});
+
+// Copy of mcdev's Util.stringLike (sfmc-devtools lib/util/util.js), the matcher mcdev runs the
+// marketList include filter with: SQL LIKE, whole key, case-insensitive.
+function mcdevStringLike(testString, search) {
+  search = search.replaceAll(/([.\\+*?[^\]$(){}=!<>|:-])/g, String.raw`\$1`);
+  search = search.replaceAll('%', '.*');
+  search = search.replaceAll(/(?<!\[)_+(?!\])/g, (match) => '.'.repeat(match.length));
+  search = search.replaceAll(String.raw`\[_\]`, '_');
+  return new RegExp('^' + search + '$', 'gi').test(testString);
+}
+
+test('parent include filter picks the source keys and data verifications, not other environments', () => {
+  const out = buildConfig(sampleWizardState(), sampleConfig);
+  const patterns = out.marketList['mpb_deployment-sit-parent-source'].filter.include.key['*'];
+  const included = (key) => patterns.some((pattern) => mcdevStringLike(key, pattern));
+  // Keys of the source BU (suffix _DEV), including a data verification of a _DEV automation.
+  for (const key of ['Subscribers_DEV', 'Daily_Import_DEV__s1.2', 'Daily_Import_DEV__s12.3']) {
+    assert.ok(included(key), `${key} must be included`);
+  }
+  // Keys of other environments, even when they contain _DEV_ somewhere in the middle.
+  for (const key of [
+    'Subscribers_SIT',
+    'Load_DEV_Backfill_SIT',
+    'Daily_Import_SIT__s1.2',
+    'Subscribers_DEVR',
+  ]) {
+    assert.ok(!included(key), `${key} must be filtered out`);
+  }
 });

@@ -82,15 +82,15 @@ You rarely run these two commands yourself. `createDeltaPkg` runs both for every
     "uat": { "MyCompany/UAT": "uat" },
     "prod": { "MyCompany/PROD": "prod" },
     "dev-parent-source": {
-      "filter": { "include": { "key": { "*": ["%[_]DEV[_]%", "%[_]DEV"] } } },
+      "filter": { "include": { "key": { "*": ["%[_]DEV", "%[_]DEV[_][_]s%"] } } },
       "MyCompany/_ParentBU_": "dev"
     },
     "sit-parent-source": {
-      "filter": { "include": { "key": { "*": ["%[_]SIT[_]%", "%[_]SIT"] } } },
+      "filter": { "include": { "key": { "*": ["%[_]SIT", "%[_]SIT[_][_]s%"] } } },
       "MyCompany/_ParentBU_": "sit"
     },
     "uat-parent-source": {
-      "filter": { "include": { "key": { "*": ["%[_]UAT[_]%", "%[_]UAT"] } } },
+      "filter": { "include": { "key": { "*": ["%[_]UAT", "%[_]UAT[_][_]s%"] } } },
       "MyCompany/_ParentBU_": "uat"
     },
     "sit-parent": { "MyCompany/_ParentBU_": "sit" },
@@ -113,7 +113,7 @@ How to read it:
 
 - **`branchSourceTargetMapping`** says which BU is the source and which is the target, per environment. `"sit": { "dev": "sit" }` means: for `--range sit`, compare the DEV folder and build the SIT version.
 - **Each step needs a second pair for the parent BU,** because shared items live only there.
-- **The parent pairs also need filters.** All four environments share the one parent folder, so it holds `Subscribers_DEV`, `Subscribers_SIT`, `Subscribers_UAT` and `Subscribers_PRD` side by side. Without a filter, the UAT build would take every changed item in that folder, including DEV and PROD copies, and build a UAT version of each. The `filter.include.key` on the source list keeps only the keys that match. Here, the UAT build only picks up keys that end in `_SIT` or contain `_SIT_`. The second pattern is for keys that mcdev builds from another key, where the suffix ends up in the middle. A data verification in an automation, for example, gets the automation key plus its step and position: `Daily_Import_SIT__s1.2`. `"*"` means "all types". The patterns work like SQL `LIKE`: `%` matches any text.
+- **The parent pairs also need filters.** All four environments share the one parent folder, so it holds `Subscribers_DEV`, `Subscribers_SIT`, `Subscribers_UAT` and `Subscribers_PRD` side by side. Without a filter, the UAT build would take every changed item in that folder, including DEV and PROD copies, and build a UAT version of each. The `filter.include.key` on the source list keeps only the keys that match. Here, the UAT build only picks up keys that end in `_SIT`, plus the data verifications of automations whose key ends in `_SIT`. mcdev builds a verification's key from the automation key plus its step and position, for example `Daily_Import_SIT__s1.2`, so the suffix ends up in the middle. The second pattern, `%[_]SIT[_][_]s%`, catches exactly those. A broader `%[_]SIT[_]%` would also catch keys of other environments that merely contain `_SIT_`, such as `Load_SIT_Backfill_UAT`. `"*"` means "all types". The patterns work like SQL `LIKE`, ignoring upper and lower case: `%` matches any text.
   - Side note on `[_]`: in SQL `LIKE`, a bare `_` is a wildcard for exactly one character, so `%_SIT` would also match a key like `DEPOSIT`. Wrapping it in brackets, `[_]`, is how SQL escapes it to mean a real underscore.
 - **The filter belongs on the source list only.** That is why the parent has separate `…-parent-source` lists with a filter and plain `…-parent` lists as targets.
 - **Parent items without a suffix are never promoted.** No filter matches them. That suits a truly global item in the parent BU, one copy for all environments: change it by hand and list it in the manual steps.
