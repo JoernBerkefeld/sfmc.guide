@@ -302,7 +302,7 @@ function templating() {
     760,
     300,
     'Templating turns the DEV version of an item into the version of each target business unit',
-    'The query DailySync on DEV reads the shared data extension Subscribers_DEV. buildTemplate replaces the DEV suffix with the placeholder suffix. buildDefinition fills the placeholder with the suffix of each target market: Subscribers_SIT, Subscribers_UAT and, for PROD with an empty suffix, Subscribers. The key DailySync stays the same. createDeltaPkg runs both steps for every changed item.',
+    'The query DailySync_DEV on DEV reads the shared data extension Subscribers_DEV. buildTemplate replaces the DEV suffix with the placeholder suffix. buildDefinition fills the placeholder with the suffix of each target market: DailySync_SIT reads Subscribers_SIT, DailySync_UAT reads Subscribers_UAT and DailySync_PRD reads Subscribers_PRD. Only the suffix changes. createDeltaPkg runs both steps for every changed item.',
   );
   d.box({
     x: 10,
@@ -313,7 +313,7 @@ function templating() {
     label: 'DEV/',
     mono: true,
     lines: [
-      { text: 'query DailySync', mono: true },
+      { text: 'query DailySync_DEV', mono: true },
       { text: 'FROM Subscribers_DEV', mono: true },
     ],
   });
@@ -324,17 +324,17 @@ function templating() {
     h: 110,
     label: 'template',
     lines: [
-      { text: 'query DailySync', mono: true },
+      { text: 'query DailySync{{{suffix}}}', mono: true },
       { text: 'FROM Subscribers{{{suffix}}}', mono: true },
     ],
   });
   const targets = [
-    ['SIT/', 'sit', 'Subscribers_SIT', 20],
-    ['UAT/', 'uat', 'Subscribers_UAT', 105],
-    ['PROD/', 'prod', 'Subscribers', 190],
+    ['SIT/', 'sit', '_SIT', 20],
+    ['UAT/', 'uat', '_UAT', 105],
+    ['PROD/', 'prod', '_PRD', 190],
   ];
   d.line({ from: [210, 140], to: [298, 140], arrow: true, width: 2 });
-  for (const [label, tone, key, y] of targets) {
+  for (const [label, tone, suffix, y] of targets) {
     d.box({
       x: 590,
       y,
@@ -343,7 +343,10 @@ function templating() {
       tone,
       label,
       mono: true,
-      lines: [{ text: `FROM ${key}`, mono: true }],
+      lines: [
+        { text: `query DailySync${suffix}`, mono: true },
+        { text: `FROM Subscribers${suffix}`, mono: true },
+      ],
     });
     d.line({ from: [500, 140], to: [588, y + 35], arrow: true, width: 2, tone });
   }
