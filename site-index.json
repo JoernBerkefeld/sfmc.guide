@@ -2233,18 +2233,11 @@
     "description": "Bundle SSJS, AMPscript, and front-end sources into deployable CloudPages and emails."
   },
   {
-    "name": "SFMC Data Loader App",
-    "url": "/tools/sfmc-dataloader-app/",
+    "name": "SFMC Data Loader",
+    "url": "/tools/sfmc-dataloader/",
     "section": "Tools",
     "type": "page",
-    "description": "Cross-platform desktop app for bulk Data Extension imports and exports."
-  },
-  {
-    "name": "SFMC Data Loader for VS Code",
-    "url": "/tools/vscode-sfmc-dataloader/",
-    "section": "Tools",
-    "type": "page",
-    "description": "Load and export Data Extension records from the VS Code editor."
+    "description": "Export and import Data Extension rows: desktop app, VS Code extension and command line tool."
   },
   {
     "name": "SFMC DevTools (mcdev)",
@@ -2301,13 +2294,6 @@
     "section": "Tools",
     "type": "page",
     "description": "Chrome extension with quiet fixes inside Marketing Cloud's own screens: search data extension records on any field, delete in Mobile Studio, links to send to a coworker, warnings before Content Builder throws code away, and code help for AMPscript, SSJS and Handlebars. For Engagement and for the content editor of Marketing Cloud Next."
-  },
-  {
-    "name": "sfmc-dataloader",
-    "url": "/tools/sfmc-dataloader/",
-    "section": "Tools",
-    "type": "page",
-    "description": "CLI for bulk import and export of Data Extension rows — built for automation."
   },
   {
     "name": "sfmc-language-lsp",

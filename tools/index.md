@@ -77,21 +77,21 @@ Architect-oriented catalog of tooling. Every entry shows whether it targets **En
 ## SFMC Data Loader
 
 <div class="tool-grid">
-<a class="tool-card" href="/tools/vscode-sfmc-dataloader/">
+<a class="tool-card" href="/tools/sfmc-dataloader/#vscode">
   <div class="tool-card-title">SFMC Data Loader for VS Code</div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
   </div>
   <div class="tool-card-desc">Load and export Data Extension records from the VS Code editor.</div>
 </a>
-<a class="tool-card" href="/tools/sfmc-dataloader-app/">
+<a class="tool-card" href="/tools/sfmc-dataloader/#desktop-app">
   <div class="tool-card-title">SFMC Data Loader App</div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
   </div>
   <div class="tool-card-desc">Cross-platform desktop app for bulk Data Extension imports and exports.</div>
 </a>
-<a class="tool-card" href="/tools/sfmc-dataloader/">
+<a class="tool-card" href="/tools/sfmc-dataloader/#cli">
   <div class="tool-card-title">sfmc-dataloader <span class="platform-badge platform-badge--cli">CLI</span></div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
