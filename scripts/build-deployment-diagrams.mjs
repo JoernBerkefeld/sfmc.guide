@@ -248,46 +248,75 @@ function environments() {
   const d = new Diagram(
     'environments',
     760,
-    400,
-    'One instance, five business units, one folder each',
-    'The Marketing Cloud Engagement instance has the parent business unit and four child business units DEV, SIT, UAT and PROD. Changes move from DEV to SIT to UAT to PROD. mcdev retrieve stores each business unit in its own folder under retrieve/MyCompany/ in the Git repository, and every branch has all five folders.',
+    470,
+    'One instance: the parent business unit above four child business units, one folder each',
+    'In this example, the Marketing Cloud Engagement instance has the parent business unit and four child business units DEV, SIT, UAT and PROD. The parent business unit spans all of them: it holds one copy of each shared Data Extension per environment, such as Subscribers_DEV, Subscribers_SIT, Subscribers_UAT and Subscribers_PRD, and the contact deletion. Changes move from DEV to SIT to UAT to PROD. mcdev retrieve stores each business unit in its own folder under retrieve/MyCompany/ in the Git repository.',
   );
   const cols = [30, 180, 330, 480, 630];
-  const bus = [
-    ['_ParentBU_', 'parent', 'shared items', true],
-    ['DEV', 'dev', 'build + change'],
-    ['SIT', 'sit', 'integration tests'],
-    ['UAT', 'uat', 'business sign-off'],
-    ['PROD', 'prod', 'live sends'],
+  const children = [
+    ['DEV', 'dev', 'build + change', '_DEV'],
+    ['SIT', 'sit', 'dev team tests', '_SIT'],
+    ['UAT', 'uat', 'business sign-off', '_UAT'],
+    ['PROD', 'prod', 'live sends', '_PRD'],
   ];
   d.box({
     x: 10,
     y: 10,
     w: 740,
-    h: 170,
+    h: 268,
     group: true,
     label: 'Marketing Cloud Engagement instance',
   });
   d.box({
-    x: 10,
-    y: 225,
-    w: 740,
-    h: 165,
+    x: 20,
+    y: 40,
+    w: 720,
+    h: 112,
     group: true,
-    label: 'Git repository — the same five folders on every branch',
+    tone: 'parent',
+    label: '_ParentBU_ — shared and synchronized Data Extensions, contact deletion',
   });
-  d.text({ x: 24, y: 272, label: 'retrieve/MyCompany/', mono: true, size: 12 });
-  bus.forEach(([name, tone, sub, mono], i) => {
-    const x = cols[i];
-    d.box({ x, y: 58, w: 110, h: 68, label: name, lines: [sub], tone, mono });
-    d.box({ x, y: 296, w: 110, h: 50, label: `${name}/`, tone, mono: true });
-    d.line({ from: [x + 55, 126], to: [x + 55, 294], dashed: true, arrow: true, tone });
-    if (i > 1) d.line({ from: [cols[i - 1] + 110, 92], to: [x - 2, 92], arrow: true, width: 2 });
+  d.box({ x: cols[0], y: 74, w: 120, h: 56, label: 'Contact deletion', tone: 'parent' });
+  d.box({
+    x: 10,
+    y: 308,
+    w: 740,
+    h: 152,
+    group: true,
+    label: 'Git repository',
   });
-  d.text({ x: 91, y: 214, label: 'mcdev retrieve', mono: true, size: 11 });
+  d.text({ x: 24, y: 352, label: 'retrieve/MyCompany/', mono: true, size: 12 });
   d.text({
     x: 740,
-    y: 32,
+    y: 446,
+    label: 'in this example: one folder per business unit, on every branch',
+    anchor: 'end',
+    size: 11,
+  });
+  d.box({ x: cols[0], y: 372, w: 110, h: 50, label: '_ParentBU_/', tone: 'parent', mono: true });
+  d.line({ from: [165, 152], to: [165, 397], dashed: true, tone: 'parent' });
+  d.line({ from: [165, 397], to: [142, 397], dashed: true, arrow: true, tone: 'parent' });
+  children.forEach(([name, tone, sub, suffix], i) => {
+    const x = cols[i + 1];
+    d.box({
+      x: x - 3,
+      y: 74,
+      w: 116,
+      h: 56,
+      label: `Subscribers${suffix}`,
+      lines: ['shared DE'],
+      tone,
+      mono: true,
+    });
+    d.box({ x, y: 184, w: 110, h: 68, label: name, lines: [sub], tone });
+    d.box({ x, y: 372, w: 110, h: 50, label: `${name}/`, tone, mono: true });
+    d.line({ from: [x + 55, 252], to: [x + 55, 370], dashed: true, arrow: true, tone });
+    if (i > 0) d.line({ from: [cols[i] + 110, 218], to: [x - 2, 218], arrow: true, width: 2 });
+  });
+  d.text({ x: 245, y: 296, label: 'mcdev retrieve', mono: true, size: 11 });
+  d.text({
+    x: 740,
+    y: 172,
     label: 'changes move one environment at a time',
     anchor: 'end',
     size: 11,
@@ -370,7 +399,7 @@ function releaseFlow() {
     760,
     345,
     'A release moving through the environment branches',
-    'A feature branch is merged into dev. The release branch release/2026-12 is cut from dev. For each environment the release branch gets a commit with the package built by createDeltaPkg, is merged into sit, then uat, then prod through pull requests, and each environment branch is merged back down into dev.',
+    'A feature branch is merged into dev. The release branch release/2026-12 is cut from dev. For each environment, the developer builds the package with createDeltaPkg and deploys it, and the release branch gets a commit with what the deployment saved into retrieve. A pull request then merges it into sit, then uat, then prod, and each environment branch is merged back down into dev.',
   );
   const Y = { prod: 40, uat: 90, sit: 140, release: 190, dev: 240, feature: 290 };
   d.lane({ y: Y.prod, label: 'prod', tone: 'prod' });
@@ -406,17 +435,18 @@ function releaseFlow() {
     [700, Y.dev, 'dev'],
   ])
     d.commit({ x, y, tone });
-  d.text({ x: 340, y: 212, label: 'build SIT', anchor: 'middle', size: 11 });
-  d.text({ x: 480, y: 212, label: 'build UAT', anchor: 'middle', size: 11 });
-  d.text({ x: 620, y: 212, label: 'build PROD', anchor: 'middle', size: 11 });
-  d.text({ x: 400, y: 128, label: 'deploy SIT', size: 11, tone: 'sit' });
-  d.text({ x: 540, y: 78, label: 'deploy UAT', size: 11, tone: 'uat' });
-  d.text({ x: 650, y: 28, label: 'deploy PROD', anchor: 'end', size: 11, tone: 'prod' });
+  d.text({ x: 340, y: 212, label: 'deploy SIT', anchor: 'middle', size: 11 });
+  d.text({ x: 480, y: 212, label: 'deploy UAT', anchor: 'middle', size: 11 });
+  d.text({ x: 620, y: 212, label: 'deploy PROD', anchor: 'middle', size: 11 });
+  d.text({ x: 400, y: 128, label: 'PR into sit', size: 11, tone: 'sit' });
+  d.text({ x: 540, y: 78, label: 'PR into uat', size: 11, tone: 'uat' });
+  d.text({ x: 650, y: 28, label: 'PR into prod', anchor: 'end', size: 11, tone: 'prod' });
   d.text({ x: 220, y: 312, label: 'one per ticket', anchor: 'middle', size: 11 });
   d.text({
     x: 10,
     y: 336,
-    label: 'solid: pull request merge · dashed: down-merge into lower branches',
+    label:
+      'release commits: deployed by the developer, then committed · solid: pull request merge · dashed: down-merge',
     size: 11,
   });
   return d;
@@ -429,7 +459,7 @@ function hotfix() {
     760,
     300,
     'A hotfix for a production issue',
-    'Step 1: a hotfix branch is cut from prod. Step 2: the fix is made and tested on the UAT business unit, retrieved and committed. Step 3: a pull request merges the hotfix into uat. Step 4: after approval, mcdev build creates the PROD, SIT and DEV versions. Step 5: a pull request merges the hotfix into prod and the pipeline deploys PROD. Step 6: prod is merged down into uat, sit and dev.',
+    'Step 1: a hotfix branch is cut from prod. Step 2: the fix is made and tested on the UAT business unit, retrieved and committed. Step 3: mcdev build creates the PROD, SIT and DEV versions, the developer deploys them by hand and commits what the deployments saved into retrieve. Step 4: a pull request merges the hotfix into prod. Step 5: prod is merged down into uat, sit and dev.',
   );
   const Y = { prod: 40, uat: 90, sit: 140, dev: 190, hotfix: 250 };
   d.lane({ y: Y.prod, label: 'prod', tone: 'prod' });
@@ -440,7 +470,6 @@ function hotfix() {
   const link = (from, to, tone, dashed = false) =>
     d.line({ from, to, curve: true, tone, dashed, width: 2 });
   link([150, Y.prod], [210, Y.hotfix], 'hotfix');
-  link([210, Y.hotfix], [280, Y.uat], 'hotfix');
   link([350, Y.hotfix], [430, Y.prod], 'hotfix');
   link([430, Y.prod], [500, Y.uat], 'prod', true);
   link([500, Y.uat], [560, Y.sit], 'uat', true);
@@ -448,7 +477,7 @@ function hotfix() {
   for (const [x, y, tone] of [
     [150, Y.prod, 'prod'],
     [210, Y.hotfix, 'hotfix'],
-    [280, Y.uat, 'uat'],
+    [280, Y.hotfix, 'hotfix'],
     [350, Y.hotfix, 'hotfix'],
     [430, Y.prod, 'prod'],
     [500, Y.uat, 'uat'],
@@ -457,11 +486,10 @@ function hotfix() {
   ])
     d.commit({ x, y, tone });
   d.text({ x: 140, y: 24, label: '1 branch from prod', size: 11 });
-  d.text({ x: 205, y: 280, label: '2 fix + test on UAT BU, retrieve', anchor: 'middle', size: 11 });
-  d.text({ x: 290, y: 78, label: '3 PR → uat', size: 11 });
-  d.text({ x: 350, y: 280, label: '4 approved: build PROD, SIT, DEV', size: 11 });
-  d.text({ x: 440, y: 28, label: '5 PR → prod, pipeline deploys PROD', size: 11 });
-  d.text({ x: 500, y: 222, label: '6 down-merge prod → uat → sit → dev', size: 11 });
+  d.text({ x: 235, y: 280, label: '2 fix + test on UAT BU, retrieve', anchor: 'end', size: 11 });
+  d.text({ x: 262, y: 280, label: '3 build PROD, SIT, DEV, deploy by hand, commit', size: 11 });
+  d.text({ x: 440, y: 28, label: '4 PR → prod', size: 11 });
+  d.text({ x: 500, y: 222, label: '5 down-merge prod → uat → sit → dev', size: 11 });
   return d;
 }
 
@@ -472,16 +500,16 @@ function promotion() {
     760,
     250,
     'One promotion from DEV to SIT, step by step',
-    'Step 1: pull the sit branch. Step 2: switch to the release branch. Step 3: run mcdev createDeltaPkg with range sit and purge. Step 4: review and commit the SIT and parent folders in deploy and retrieve. Step 5: open a pull request from the release branch into sit. Step 6: merge it. Step 7: the pipeline runs mcdev deploy for the SIT business unit. Step 8: merge sit down into dev.',
+    'Step 1: pull the sit branch. Step 2: switch to the release branch. Step 3: run mcdev createDeltaPkg with range sit and purge, which writes the package into deploy only. Step 4: check the package and the warnings and errors of the build. Step 5: the developer runs mcdev deploy for the parent business unit, then for SIT. Step 6: commit what the deployment saved into retrieve. Step 7: open a pull request from the release branch into sit, review and merge it. Step 8: merge sit down into dev.',
   );
   const steps = [
     ['1 · Git', 'git pull', 'on branch sit', 'neutral'],
     ['2 · Git', 'git switch', 'release/2026-12', 'neutral'],
     ['3 · mcdev', 'createDeltaPkg', '--range sit --purge', 'dev'],
-    ['4 · Git', 'review + commit', 'SIT/ + _ParentBU_/', 'neutral'],
-    ['5 · Git', 'pull request', 'release/2026-12 → sit', 'neutral'],
-    ['6 · team', 'review + merge', 'into sit', 'neutral'],
-    ['7 · pipeline', 'mcdev deploy', 'MyCompany/SIT', 'sit'],
+    ['4 · developer', 'check package', 'deploy/, warnings', 'neutral'],
+    ['5 · developer', 'mcdev deploy', '_ParentBU_, then SIT', 'sit'],
+    ['6 · Git', 'commit', 'retrieve/ after deploy', 'neutral'],
+    ['7 · team', 'pull request', 'release/2026-12 → sit', 'neutral'],
     ['8 · Git', 'down-merge', 'sit → dev', 'neutral'],
   ];
   const xs = [10, 200, 390, 580];

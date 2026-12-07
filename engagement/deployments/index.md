@@ -9,42 +9,56 @@ platforms:
   - engagement
 ---
 
-A change in Marketing Cloud Engagement is built in a development business unit (BU) and then has to reach production without anyone copying it by hand. This page shows one proven way to do that with [SFMC DevTools (`mcdev`)](/tools/mcdev/), Git and four environments: **DEV, SIT, UAT and PROD**.
+A change in Marketing Cloud Engagement is built in a development business unit (BU) and then has to reach production without anyone copying it by hand. This page shows one proven way to do that with [SFMC DevTools (`mcdev`)](/tools/mcdev/) and Git: from DEV to PROD, with any number of environments in between.
 
 It first explains the process teams use today, and why it stores every BU in Git. The last section looks at ways to store less, and what each would need.
 
-{% include callout.html type="note" title="What this page assumes" content="One Engagement instance with the parent BU and four child BUs, a Git host with pull requests, a CI runner that can call `mcdev`, and mcdev 10 or later. The names `MyCompany`, `DailySync` and `Subscribers` are examples. Swap in your own." %}
+{% include callout.html type="note" title="What this page assumes" content="One Engagement instance with its parent BU, a Git host with pull requests, and mcdev 10 or later. GitHub and Bitbucket say pull request, GitLab says merge request: it is the same thing. The examples use four environments with one BU each, DEV, SIT, UAT and PROD, but that is only an example. The same process works with two, three or ten environments, and with any number of BUs per environment. The one limit: the first environment of a pipeline has exactly one BU, so a second DEV BU needs a second pipeline. See [More than one BU per environment](#more-than-one-bu-per-environment). The names `MyCompany`, `DailySync` and `Subscribers` are examples. Swap in your own." %}
 
-## The four environments
+## The environments in this example
 
 | Environment | BU | Used for |
 |---|---|---|
 | DEV | `MyCompany/DEV` | Developers build and change things here, in the Marketing Cloud UI or with mcdev. |
-| SIT | `MyCompany/SIT` | System integration test: does it work together with the other systems? |
+| SIT | `MyCompany/SIT` | System integration test, for the development team only: the first deployment of a release, and every technical test. |
 | UAT | `MyCompany/UAT` | User acceptance test: the business checks and signs off. |
 | PROD | `MyCompany/PROD` | Live sends to real customers. |
 
-The parent BU, `_ParentBU_` in mcdev, sits above all four. It holds the items every BU shares, most importantly **shared Data Extensions**. A change moves one environment at a time, DEV → SIT → UAT → PROD, and never skips one.
+Four environments are not set in stone. Many teams run only DEV and PROD, which is not advisable: every release then meets the business for the first time on production. Four make sense for these reasons:
+
+- **SIT belongs to the development team:** the SI partner, developers and testers. The first deployment of a release, with all its hiccups, happens here, where the business does not see it. Testing here goes well beyond the integration with other systems.
+- **UAT belongs to the business.** A release only reaches UAT once the development team has signed it off on SIT. Ideally, UAT finds no bugs, only flows the business does not like, requirements that were not written the way they were meant, or a build that does not meet the real need.
+
+The parent BU, `_ParentBU_` in mcdev, sits above all of them. It should hold only what cannot live anywhere else: **shared Data Extensions**, **synchronized Data Extensions** from Marketing Cloud Connect, and **contact deletion**, which the platform only offers there. Nothing else belongs in it. Incoming integrations sometimes land in the parent BU too, with an automation there that writes into a shared Data Extension, but ideally they run on the environment BUs. When data passes between two pipelines, for example from a global to a regional setup, the automation sits on the BU that receives the data and writes into a shared Data Extension in the parent BU. A change moves one environment at a time, DEV → SIT → UAT → PROD, and never skips one.
 
 {% include diagram.html set="deployments" name="environments" caption="Each BU has its own folder in the repository. `mcdev retrieve` downloads a BU into its folder." %}
+
+### Don't work on the parent BU
+
+Some companies build their campaigns in the parent BU to save the cost of extra BUs. That makes every deployment harder. Keep the parent BU for the items listed above, for three reasons:
+
+- **Every environment shares it.** The shared and synchronized Data Extensions of all environments sit there side by side. Anything else you add needs the same suffixes and filters, and can be mixed up with the copy of another environment.
+- **Access to the parent BU reaches every BU.** Someone who can work in the parent BU can change items in all child BUs. Keep that group small.
+- **The parent BU cannot be replaced.** A child BU can be deleted and created again. That is about a week of work, including the Sender Authentication Package and support tickets, but it is possible. The parent BU and its ID stay until you leave the contract or pay for a new instance.
 
 ## Why every BU is stored in Git
 
 In most Salesforce products, one copy of the source code is deployed to every org, because each org is separate. Engagement is different. All BUs live in **one instance**, and they share the parent BU. That has consequences:
 
-- **Some keys must differ per environment, which is why keys get a suffix.** Most items only need a key that is unique within their BU, but two kinds do not:
+- **Some keys must differ per environment, which is why keys get a suffix.** Most items only need a key that is unique within their BU, but three kinds do not:
   - **Items in the parent BU.** A shared Data Extension lives in the parent BU, which all four environments share. So DEV, SIT, UAT and PROD each need their own copy, for example `Subscribers_DEV`, `Subscribers_SIT`, `Subscribers_UAT` and `Subscribers_PRD`. Everything that uses it, such as a query, has to point to the right copy in each BU.
   - **Content Builder assets.** An asset key has to be unique on the whole server, not just within one BU. The same email cannot have the same key in DEV and in PROD.
+  - **Synchronized Data Extensions.** Marketing Cloud Connect creates them in the parent BU, and nobody can choose their key. The first one is `Contact_Salesforce`, the next `Contact_Salesforce_1`, then `Contact_Salesforce_2`, and so on: one per connected BU, unique in the instance. Each time a BU is connected again, the old Data Extension is deleted and a new one is created. Map these keys for each environment as market variables, for Contact, Account, Lead and every other synchronized object. Otherwise queries and scripts read another environment's data, or fail.
 
-  So give **every BU its own suffix, PROD included,** and put it on every key, not only on these. A key then always tells you which environment it belongs to. Without a PROD suffix, PROD could not be the source of a build, so nothing that is live on PROD could be deployed back down to a lower environment.
+  So give **every child BU its own suffix, PROD included,** and put it on every key, not only on these. The parent BU gets no suffix of its own. A key then always tells you which environment it belongs to. Without a PROD suffix, PROD could not be the source of a build, so nothing that is live on PROD could be deployed back down to a lower environment.
 
   Give all suffixes the **same length**, ideally three characters: `_DEV`, `_SIT`, `_UAT`, `_PRD`. Keys have a maximum length, so a key that fits on DEV then also fits on every other environment, and it stays the same apart from the suffix.
-- **Other values differ too.** MIDs, sender profiles, folder paths and keys of synchronized Data Extensions are not the same in every BU.
-- **A BU's folder is the truth for that BU.** `retrieve/MyCompany/UAT/` shows what UAT should contain. A pull request into `uat` shows exactly what will change on the UAT BU, line by line, before it happens.
+- **Other values differ too.** The MID is different in every BU, but code can use the `memberid` personalization string instead of a fixed number. Folder paths are the same everywhere, except for shared Data Extensions, which each environment keeps in its own folder of the parent BU.
+- **A BU's folder is the truth for that BU.** `retrieve/MyCompany/UAT/` shows what UAT should contain. A pull request into `uat` shows exactly what changed on the UAT BU, line by line.
 - **Each environment is the source of the next step.** `mcdev createDeltaPkg` finds what changed by comparing **one BU folder** between two branches: the SIT folder for the step to UAT, the UAT folder for the step to PROD. That folder must be in Git.
 - **Hand changes stay visible.** If someone fixes something directly in a BU, the next retrieve shows it as a change, and it gets committed instead of being lost.
 
-So every branch holds the same five folders. On the `uat` branch, they describe what each BU looks like once UAT has the latest release.
+In this example, every branch therefore holds the same five folders, one per BU. On the `uat` branch, they describe what each BU looks like once UAT has the latest release.
 
 ### Templating: how one change becomes four versions
 
@@ -111,10 +125,10 @@ You rarely run these two commands yourself. `createDeltaPkg` runs both for every
 
 How to read it:
 
-- **`branchSourceTargetMapping`** says which BU is the source and which is the target, per environment. `"sit": { "dev": "sit" }` means: for `--range sit`, compare the DEV folder and build the SIT version.
-- **Each step needs a second pair for the parent BU,** because shared items live only there.
-- **The parent pairs also need filters.** All four environments share the one parent folder, so it holds `Subscribers_DEV`, `Subscribers_SIT`, `Subscribers_UAT` and `Subscribers_PRD` side by side. Without a filter, the UAT build would take every changed item in that folder, including DEV and PROD copies, and build a UAT version of each. The `filter.include.key` on the source list keeps only the keys that match. Here, the UAT build only picks up keys that end in `_SIT`, plus the data verifications of automations whose key ends in `_SIT`. mcdev builds a verification's key from the automation key plus its step and position, for example `Daily_Import_SIT__s1.2`, so the suffix ends up in the middle. The second pattern, `%[_]SIT[_][_]s%`, catches exactly those. A broader `%[_]SIT[_]%` would also catch keys of other environments that merely contain `_SIT_`, such as `Load_SIT_Backfill_UAT`. `"*"` means "all types". The patterns work like SQL `LIKE`, ignoring upper and lower case: `%` matches any text.
-  - Side note on `[_]`: in SQL `LIKE`, a bare `_` is a wildcard for exactly one character, so `%_SIT` would also match a key like `DEPOSIT`. Wrapping it in brackets, `[_]`, is how SQL escapes it to mean a real underscore.
+- **`branchSourceTargetMapping`** has one entry per environment you deploy to. The key of an entry is always that target environment, and each pair inside it names a source list and a target list. `"sit": { "dev": "sit" }` builds the SIT version from the DEV folder. `"uat": { "sit": "uat" }` builds the UAT version from what was checked on SIT. You choose the entry when you build a release, as shown [below](#promoting-a-release-step-by-step).
+- **A second pair for the parent BU is needed only if you use shared or synchronized Data Extensions.** Most projects do, for example for the Data Extensions behind contact deletion, one per environment, or because Marketing Cloud Connect is connected. The parent BU is always deployed before the child BU: a child BU can use what is in the parent BU, never the other way round.
+- **The parent pairs also need filters.** All four environments share the one parent folder, so it holds `Subscribers_DEV`, `Subscribers_SIT`, `Subscribers_UAT` and `Subscribers_PRD` side by side. Without a filter, the UAT build would take every changed item in that folder, including DEV and PROD copies, and build a UAT version of each. The `filter.include.key` on the source list keeps only the keys that match. Here, the UAT build only picks up keys that end in `_SIT`, plus the data verifications of automations whose key ends in `_SIT`. Nobody sets a verification's key: mcdev builds it from the automation key plus its step and position, for example `Daily_Import_SIT__s1.2`, so the suffix ends up in the middle. The second pattern, `%[_]SIT[_][_]s%`, catches exactly those. It still belongs in the config, but you never have to think about it: the Pipeline Builder adds it next to every suffix pattern for you. A broader `%[_]SIT[_]%` would also catch keys of other environments that merely contain `_SIT_`, such as `Load_SIT_Backfill_UAT`. `"*"` means "all types". The patterns work like SQL `LIKE`, ignoring upper and lower case: `%` matches any text.
+  - Side note on `[_]`: in SQL `LIKE`, a bare `_` is a wildcard for exactly one character, so `%_SIT` would also match a key like `DEPOSIT`. Wrapping it in brackets, `[_]`, is how SQL escapes it to mean a real underscore. mcdev took this escaping from SQL as its blueprint.
 - **The filter belongs on the source list only.** That is why the parent has separate `…-parent-source` lists with a filter and plain `…-parent` lists as targets.
 - **Parent items without a suffix are never promoted.** No filter matches them. That suits a truly global item in the parent BU, one copy for all environments: change it by hand and list it in the manual steps.
 - The [Pipeline Builder](/tools/mcdev-pipeline-builder/) writes these lists and filters for you from your existing `.mcdevrc.json`.
@@ -140,27 +154,29 @@ Either way, every BU needs its own suffix of the same length, and each environme
 | `feature/*` | One ticket's work | The developer, one branch per ticket, cut from `dev` |
 | `dev` | What is in the DEV BU | Merged feature branches |
 | `release/2026-12` | One release on its way up | Cut from `dev` at the end of a sprint or month |
-| `sit`, `uat`, `prod` | What is in that BU | Only pull requests. Every merge triggers a deployment. |
+| `sit`, `uat`, `prod` | What is in that BU | Only pull requests, opened after the release was deployed to that BU |
 | `hotfix/*` | One urgent fix | Cut from the environment branch that has the problem |
 
 {% include diagram.html set="deployments" name="release-flow" caption="A release climbs one branch at a time. After each step, the environment branch is merged back down so `dev` always contains everything that is live." %}
 
 ## Promoting a release, step by step
 
-The same eight steps repeat for every environment: DEV → SIT, then SIT → UAT, then UAT → PROD. Here is the first step, to SIT:
+The same steps repeat for every environment: DEV → SIT, then SIT → UAT, then UAT → PROD. Here is the first step, to SIT:
 
-{% include diagram.html set="deployments" name="promotion" caption="One promotion. For UAT and PROD, replace `sit` with `uat` or `prod`." %}
+{% include diagram.html set="deployments" name="promotion" caption="One promotion. The package in `deploy/` is never committed: what goes into Git is what the deployment saved into `retrieve/`. For UAT and PROD, replace `sit` with `uat` or `prod`." %}
 
 1. **Pull the target branch.** `git switch sit` and `git pull`. `createDeltaPkg` compares against your **local** `sit` branch. If it is out of date, the package is wrong.
 2. **Switch to the release branch.** Create it from `dev` if it is a new release, for example `git switch -c release/2026-12 dev`. Otherwise `git switch release/2026-12`.
-3. **Build the package.** Run `mcdev createDeltaPkg --range sit --purge` while you are **on the release branch**. `--purge` empties the deploy folders first, so nothing from an earlier run slips into the package. That matters here, because each step has two source → target pairs. Use the plain branch name. mcdev looks up exactly that text in `branchSourceTargetMapping`, so `sit..HEAD` would not find the `sit` entry. Running it while on `sit` itself would compare `sit` with itself and find nothing.
-4. **Review and commit.** Look at the new and changed files in `deploy/MyCompany/SIT/` and `retrieve/MyCompany/SIT/`, and in the `_ParentBU_` folders next to them, then commit them all to the release branch. mcdev also prints a `mcdev delete …` command for items it believes were removed. Check it, because a renamed item shows up there too. Take extra care with the command for the parent BU: the include filter is not applied to this list, so a copy deleted in another environment can show up in it.
-5. **Open a pull request** from `release/2026-12` into `sit`. Reviewers see the exact changes for the SIT BU.
-6. **Merge** once the review passes. If the release has [manual steps](#changes-mcdev-cannot-do-alone), run the "before the deployment" part on the SIT BU first.
-7. **Deploy.** The pipeline runs `mcdev deploy` for each target BU of the `sit` mapping: first `mcdev deploy MyCompany/_ParentBU_`, so shared Data Extensions exist, then `mcdev deploy MyCompany/SIT`. Useful options are `--validate` to check deployed journeys without publishing them, `--publish` to publish them, and `--refresh` to refresh triggered sends that use changed emails or content blocks. Without a pipeline, run the same commands by hand. Then work through the "after the deployment" part of the manual steps.
+3. **Build the package.** Run `mcdev createDeltaPkg --range sit --purge` while you are **on the release branch**. It writes the package into `deploy/` only, and `deploy/` is not committed. `--purge` empties the deploy folders first, so nothing from an earlier run slips into the package. That matters here, because each step can have two source → target pairs. Use the plain branch name. mcdev looks up exactly that text in `branchSourceTargetMapping`, so `sit..HEAD` would not find the `sit` entry. Running it while on `sit` itself would compare `sit` with itself and find nothing.
+4. **Check the package.** Look at the files in `deploy/MyCompany/SIT/` and `deploy/MyCompany/_ParentBU_/`, and read the warnings and errors that the build printed. mcdev also prints a `mcdev delete …` command for items it believes were removed. Check it, because a renamed item shows up there too. Take extra care with the command for the parent BU: the include filter is not applied to this list, so a copy deleted in another environment can show up in it.
+5. **Deploy.** If the release has [manual steps](#changes-mcdev-cannot-do-alone), run the "before the deployment" part on the SIT BU first. Then deploy each target BU of the `sit` mapping, the parent BU first, so shared Data Extensions exist: `mcdev deploy MyCompany/_ParentBU_`, then `mcdev deploy MyCompany/SIT`. Useful options are `--validate` to check deployed journeys without publishing them, `--publish` to publish them, and `--refresh` to refresh triggered sends that use changed emails or content blocks. Then work through the "after the deployment" part of the manual steps.
+6. **Commit.** After a deployment, mcdev saves every deployed item into `retrieve/`, the way the BU now holds it. Commit those files to the release branch, not the package: the build leaves out fields that a retrieve keeps, so only the files saved after the deployment match the BU.
+7. **Open a pull request** from `release/2026-12` into `sit`. Reviewers see exactly what changed on the SIT BU. Merge it once the review passes.
 8. **Merge down.** Merge `sit` into `dev`, or into every lower branch, so the lower branches have what is now live above them.
 
-For the next environment, start again at step 1 with `uat`. The release branch now has the SIT version committed, and the step to UAT compares the SIT folder.
+For the next environment, start again at step 1 with `uat`. The release branch now has the SIT folder as it was deployed, and the step to UAT compares the SIT folder.
+
+Most projects work like this today: a developer runs `createDeltaPkg` and the deployment, and the pull request follows. In principle, a pipeline could take over: the pull request from the release branch into the target branch would come first, and once it is approved, CI/CD would run `createDeltaPkg` and the deployment itself. For that, mcdev would need to handle deletions and pre- and post-deployment steps better, and end with exit code 0 instead of 1 when nothing failed.
 
 ### Changes mcdev cannot do alone
 
@@ -173,9 +189,9 @@ Typical reasons for an entry:
 - **Changing a key.** Without help, mcdev sees a new item and a deleted one. Instead, rename the key in the target BU **before** the deployment with `--changeKeyValue`, so the deployment updates the item instead of creating a copy.
 - **Deleting items and fields.** `createDeltaPkg` ends with a `mcdev delete …` command for items it believes were removed. Check it before running it, because a renamed item shows up there too. Fields of a Data Extension are deleted one by one with `-m dataExtensionField:<DE key>.<field name>`.
 - **Renaming a field.** Add `"Name_new"` next to the field's `"Name"` in the deploy folder. mcdev renames the field during the deployment ([details](https://github.com/Accenture/sfmc-devtools/wiki/08.-Metadata-specific-settings-&-options#renaming-fields-of-a-data-extensions)).
-- **Changes that need an empty Data Extension,** such as a new primary key field or a different field type. Export the data first, empty the Data Extension, deploy, then import the data again. On PROD, keep the export somewhere safe.
-- **Things that are created in the UI.** Examples are file locations, attribute groups in Contact Builder, MobilePush apps, new CloudPages and landing pages. Create them in the target BU, then retrieve and commit them. Keep CloudPage code in a content block, as shown in [CloudPages that are easy to deploy](/engagement/cloudpage-code-in-content-block/).
-- **Settings mcdev does not deploy,** such as Data Extension retention, sender domains, or how a sender profile forwards replies.
+- **Changes that need an empty Data Extension,** such as a new primary key field or a different field type. Export the data first, empty the Data Extension, deploy, then import the data again, for example with the [SFMC Data Loader](/tools/sfmc-dataloader/#empty-and-refill) (desktop app, VS Code extension or command line). On PROD, keep the export somewhere safe.
+- **Things that are created in the UI.** Examples are file locations, attribute groups in Contact Builder, MobilePush apps, new CloudPages. Create them in the target BU, then retrieve and commit them. Keep CloudPage code in a content block, as shown in [CloudPages that are easy to deploy](/engagement/cloudpage-code-in-content-block/).
+- **Sender Authentication Packages** are not part of a release. Setting one up belongs to setting up the BU, before its first deployment.
 - **After the deployment:** publish journeys, start automations again on their schedule, and refresh triggered sends so they use the new email content.
 
 A template for that file:
@@ -218,7 +234,6 @@ mcdev publish <BU> -m journey:Welcome_Journey<SFX> -m journey:Order_Confirmation
 mcdev schedule <BU> -m automation:Daily_Import<SFX>
 mcdev refresh <BU> -m triggeredSend
 
-TODO: set the retention of dataExtension:Send_Log<SFX> in the UI, then retrieve it
 TODO: on PROD only: import the exported rows back into dataExtension:Subscribers_PRD
 ```
 
@@ -228,19 +243,21 @@ The mcdev wiki has more cases in [components that need pre- or post-deployment s
 
 Sometimes a problem in SIT, UAT or PROD cannot wait for the next release. A hotfix starts on the branch of the environment that has the problem, is fixed and tested there, and then flows **down** to the lower environments instead of up.
 
-{% include diagram.html set="deployments" name="hotfix" caption="A hotfix for a production issue. Production is never changed by hand: the fix is made and tested on UAT first." %}
+Hotfixes are a manual process until further notice. There are no validation deployments, so the developer deploys by hand, watches each deployment closely, and opens the pull request afterwards.
+
+{% include diagram.html set="deployments" name="hotfix" caption="A hotfix for a production issue. Nobody edits production directly: the fix is made and tested on UAT first, then deployed by hand." %}
 
 1. **Branch** `hotfix/1234-short-name` from the environment branch that has the problem.
 2. **Fix and test** directly in the BU, then retrieve only the fixed items (`-m type:key`) and commit them to the hotfix branch. For a PROD issue, make the fix on UAT. Retrieving the whole UAT BU would also bring in work that is not released yet.
-3. **Pull request** from the hotfix branch into the branch of the BU where you fixed it (`uat` for a PROD issue), so Git matches the fixed BU.
-4. **After approval, build the other versions.** Use `mcdev build` with a market list that holds the other BUs, for example:
+3. **Build the other versions.** Use `mcdev build` with a market list that holds the other BUs, for example:
 
    ```bash
    mcdev build --buFrom MyCompany/UAT --marketFrom uat --marketTo hotfix-from-uat --bulk -m query:DailySync_UAT
    ```
 
-   Here `hotfix-from-uat` is a market list such as `{ "MyCompany/PROD": "prod", "MyCompany/SIT": "sit", "MyCompany/DEV": "dev" }`. Deploy the lower BUs, for example `mcdev deploy MyCompany/SIT -m query:DailySync_SIT`, and commit.
-5. **Pull request** with these builds into the branch of the environment that has the problem. For a PROD issue, this one goes into `prod`, and the pipeline deploys PROD. For a SIT or UAT issue, it is a second pull request into the same branch as in step 3.
+   Here `hotfix-from-uat` is a market list such as `{ "MyCompany/PROD": "prod", "MyCompany/SIT": "sit", "MyCompany/DEV": "dev" }`.
+4. **Deploy by hand,** for example `mcdev deploy MyCompany/PROD -m query:DailySync_PRD`, then the lower BUs, such as `mcdev deploy MyCompany/SIT -m query:DailySync_SIT`. Watch each one: if a release in flight already changed the item on a lower environment, the files saved into `retrieve/` show that as an unexpected change in Git. Commit the saved files to the hotfix branch.
+5. **Pull request** from the hotfix branch into the branch of the environment that has the problem, for example `prod`.
 6. **Merge down** into every lower environment branch, for example `prod` → `uat` → `sit` → `dev`.
 7. **Update releases in flight.** Merge the environment branch into any release branch that was last deployed to it, so the next promotion does not undo the fix. Releases already above that environment need nothing. Releases still being prepared get the fix from `dev`.
 
@@ -279,10 +296,7 @@ Every step uses DEV as its source, with the parent pair added as above. SIT, UAT
 
 The parent source is always `dev-parent-source`, so its filter always picks the `_DEV` copies.
 
-Two more settings make it work:
-
-- `"directories": { "templateBuilds": ["deploy/"] }`. By default, `createDeltaPkg` also writes its output into `retrieve/`, which would bring the higher BU folders back into Git.
-- `deploy/` goes into `.gitignore`. The pipeline builds the package and deploys it in one run.
+One more setting makes it work: the SIT, UAT and PROD folders under `retrieve/` go into `.gitignore`, because every deployment saves what it deployed there.
 
 `createDeltaPkg --range uat` then compares the DEV folder on `uat` with the DEV folder on the release branch. That shows everything that changed in DEV since the last promotion to UAT.
 

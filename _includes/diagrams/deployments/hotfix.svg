@@ -1,6 +1,6 @@
 <svg class="dg-svg" viewBox="0 0 760 300" width="760" height="300" role="img" aria-labelledby="dg-hotfix-title dg-hotfix-desc" xmlns="http://www.w3.org/2000/svg">
 <title id="dg-hotfix-title">A hotfix for a production issue</title>
-<desc id="dg-hotfix-desc">Step 1: a hotfix branch is cut from prod. Step 2: the fix is made and tested on the UAT business unit, retrieved and committed. Step 3: a pull request merges the hotfix into uat. Step 4: after approval, mcdev build creates the PROD, SIT and DEV versions. Step 5: a pull request merges the hotfix into prod and the pipeline deploys PROD. Step 6: prod is merged down into uat, sit and dev.</desc>
+<desc id="dg-hotfix-desc">Step 1: a hotfix branch is cut from prod. Step 2: the fix is made and tested on the UAT business unit, retrieved and committed. Step 3: mcdev build creates the PROD, SIT and DEV versions, the developer deploys them by hand and commits what the deployments saved into retrieve. Step 4: a pull request merges the hotfix into prod. Step 5: prod is merged down into uat, sit and dev.</desc>
 <defs><marker id="dg-hotfix-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0 0L10 5L0 10z"/></marker></defs>
 <text class="dg-text dg-mono dg-strong dg-t-prod" x="10" y="44" font-size="12">prod</text><path class="dg-lane dg-t-prod" d="M130 40L750 40"/>
 <text class="dg-text dg-mono dg-strong dg-t-uat" x="10" y="94" font-size="12">uat</text><path class="dg-lane dg-t-uat" d="M130 90L750 90"/>
@@ -8,23 +8,21 @@
 <text class="dg-text dg-mono dg-strong dg-t-dev" x="10" y="194" font-size="12">dev</text><path class="dg-lane dg-t-dev" d="M130 190L750 190"/>
 <text class="dg-text dg-mono dg-strong dg-t-hotfix" x="10" y="254" font-size="12">hotfix/*</text><path class="dg-lane dg-t-hotfix" d="M210 250L350 250"/>
 <path class="dg-line dg-t-hotfix" d="M150 40C180 40 180 250 210 250" stroke-width="2"/>
-<path class="dg-line dg-t-hotfix" d="M210 250C245 250 245 90 280 90" stroke-width="2"/>
 <path class="dg-line dg-t-hotfix" d="M350 250C390 250 390 40 430 40" stroke-width="2"/>
 <path class="dg-line dg-t-prod dg-dashed" d="M430 40C465 40 465 90 500 90" stroke-width="2"/>
 <path class="dg-line dg-t-uat dg-dashed" d="M500 90C530 90 530 140 560 140" stroke-width="2"/>
 <path class="dg-line dg-t-sit dg-dashed" d="M560 140C590 140 590 190 620 190" stroke-width="2"/>
 <circle class="dg-commit dg-t-prod" cx="150" cy="40" r="7"/>
 <circle class="dg-commit dg-t-hotfix" cx="210" cy="250" r="7"/>
-<circle class="dg-commit dg-t-uat" cx="280" cy="90" r="7"/>
+<circle class="dg-commit dg-t-hotfix" cx="280" cy="250" r="7"/>
 <circle class="dg-commit dg-t-hotfix" cx="350" cy="250" r="7"/>
 <circle class="dg-commit dg-t-prod" cx="430" cy="40" r="7"/>
 <circle class="dg-commit dg-t-uat" cx="500" cy="90" r="7"/>
 <circle class="dg-commit dg-t-sit" cx="560" cy="140" r="7"/>
 <circle class="dg-commit dg-t-dev" cx="620" cy="190" r="7"/>
 <text class="dg-text" x="140" y="24" font-size="11" text-anchor="start">1 branch from prod</text>
-<text class="dg-text" x="205" y="280" font-size="11" text-anchor="middle">2 fix + test on UAT BU, retrieve</text>
-<text class="dg-text" x="290" y="78" font-size="11" text-anchor="start">3 PR → uat</text>
-<text class="dg-text" x="350" y="280" font-size="11" text-anchor="start">4 approved: build PROD, SIT, DEV</text>
-<text class="dg-text" x="440" y="28" font-size="11" text-anchor="start">5 PR → prod, pipeline deploys PROD</text>
-<text class="dg-text" x="500" y="222" font-size="11" text-anchor="start">6 down-merge prod → uat → sit → dev</text>
+<text class="dg-text" x="235" y="280" font-size="11" text-anchor="end">2 fix + test on UAT BU, retrieve</text>
+<text class="dg-text" x="262" y="280" font-size="11" text-anchor="start">3 build PROD, SIT, DEV, deploy by hand, commit</text>
+<text class="dg-text" x="440" y="28" font-size="11" text-anchor="start">4 PR → prod</text>
+<text class="dg-text" x="500" y="222" font-size="11" text-anchor="start">5 down-merge prod → uat → sit → dev</text>
 </svg>
