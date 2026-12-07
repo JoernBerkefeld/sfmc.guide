@@ -1,0 +1,18 @@
+<svg class="dg-svg" viewBox="0 0 760 300" width="760" height="300" role="img" aria-labelledby="dg-branch-out-title dg-branch-out-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="dg-branch-out-title">Branch out: one lower business unit is the source for several higher ones</title>
+<desc id="dg-branch-out-desc">The query DailySync_UAT in the UAT folder is turned into a template with market uat. One build fills the template for each of three PROD business units, each with its own suffix of the same length: DailySync_PRA in PROD_A, DailySync_PRB in PROD_B and DailySync_PRC in PROD_C. The source list holds one business unit, the target list holds three.</desc>
+<defs><marker id="dg-branch-out-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0 0L10 5L0 10z"/></marker></defs>
+<rect class="dg-box dg-t-uat" x="10" y="85" width="200" height="110" rx="8"/><text class="dg-text dg-strong dg-mono dg-t-uat" x="110" y="127" text-anchor="middle">UAT/</text><text class="dg-text dg-sub dg-mono" x="110" y="144" text-anchor="middle">query DailySync_UAT</text><text class="dg-text dg-sub dg-mono" x="110" y="161" text-anchor="middle">FROM Subscribers_UAT</text>
+<rect class="dg-box dg-t-neutral" x="300" y="85" width="200" height="110" rx="8"/><text class="dg-text dg-strong dg-t-neutral" x="400" y="127" text-anchor="middle">template</text><text class="dg-text dg-sub dg-mono" x="400" y="144" text-anchor="middle">query DailySync&#123;&#123;&#123;suffix&#125;&#125;&#125;</text><text class="dg-text dg-sub dg-mono" x="400" y="161" text-anchor="middle">FROM Subscribers&#123;&#123;&#123;suffix&#125;&#125;&#125;</text>
+<path class="dg-line dg-t-uat" d="M210 140L298 140" stroke-width="2" marker-end="url(#dg-branch-out-arrow)"/>
+<rect class="dg-box dg-t-prod" x="590" y="20" width="160" height="70" rx="8"/><text class="dg-text dg-strong dg-mono dg-t-prod" x="670" y="42" text-anchor="middle">PROD_A/</text><text class="dg-text dg-sub dg-mono" x="670" y="59" text-anchor="middle">query DailySync_PRA</text><text class="dg-text dg-sub dg-mono" x="670" y="76" text-anchor="middle">FROM Subscribers_PRA</text>
+<path class="dg-line dg-t-prod" d="M500 140L588 55" stroke-width="2" marker-end="url(#dg-branch-out-arrow)"/>
+<rect class="dg-box dg-t-prod" x="590" y="105" width="160" height="70" rx="8"/><text class="dg-text dg-strong dg-mono dg-t-prod" x="670" y="127" text-anchor="middle">PROD_B/</text><text class="dg-text dg-sub dg-mono" x="670" y="144" text-anchor="middle">query DailySync_PRB</text><text class="dg-text dg-sub dg-mono" x="670" y="161" text-anchor="middle">FROM Subscribers_PRB</text>
+<path class="dg-line dg-t-prod" d="M500 140L588 140" stroke-width="2" marker-end="url(#dg-branch-out-arrow)"/>
+<rect class="dg-box dg-t-prod" x="590" y="190" width="160" height="70" rx="8"/><text class="dg-text dg-strong dg-mono dg-t-prod" x="670" y="212" text-anchor="middle">PROD_C/</text><text class="dg-text dg-sub dg-mono" x="670" y="229" text-anchor="middle">query DailySync_PRC</text><text class="dg-text dg-sub dg-mono" x="670" y="246" text-anchor="middle">FROM Subscribers_PRC</text>
+<path class="dg-line dg-t-prod" d="M500 140L588 225" stroke-width="2" marker-end="url(#dg-branch-out-arrow)"/>
+<text class="dg-text" x="255" y="228" font-size="11" text-anchor="middle">source list:</text>
+<text class="dg-text" x="255" y="244" font-size="11" text-anchor="middle">one BU</text>
+<text class="dg-text" x="545" y="285" font-size="11" text-anchor="middle">target list: three BUs</text>
+<text class="dg-text" x="250" y="285" font-size="11" text-anchor="middle">one build, three versions</text>
+</svg>

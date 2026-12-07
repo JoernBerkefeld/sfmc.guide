@@ -1,18 +1,26 @@
-<svg class="dg-svg" viewBox="0 0 760 300" width="760" height="300" role="img" aria-labelledby="dg-templating-title dg-templating-desc" xmlns="http://www.w3.org/2000/svg">
-<title id="dg-templating-title">Templating turns the DEV version of an item into the version of each target business unit</title>
-<desc id="dg-templating-desc">The query DailySync_DEV on DEV reads the shared data extension Subscribers_DEV. buildTemplate replaces the DEV suffix with the placeholder suffix. buildDefinition fills the placeholder with the suffix of each target market: DailySync_SIT reads Subscribers_SIT, DailySync_UAT reads Subscribers_UAT and DailySync_PRD reads Subscribers_PRD. Only the suffix changes. createDeltaPkg runs both steps for every changed item.</desc>
+<svg class="dg-svg" viewBox="0 0 760 310" width="760" height="310" role="img" aria-labelledby="dg-templating-title dg-templating-desc" xmlns="http://www.w3.org/2000/svg">
+<title id="dg-templating-title">Templating builds the version of the next business unit from the one below it</title>
+<desc id="dg-templating-desc">One promotion step: the query DailySync_SIT in the SIT folder reads the shared data extension Subscribers_SIT. buildTemplate with market sit replaces the SIT suffix with a placeholder. buildDefinition with market uat fills it with the UAT suffix: DailySync_UAT reads Subscribers_UAT. createDeltaPkg runs both steps for every changed item. Every environment is built from the one below it: DEV to SIT, SIT to UAT, UAT to PROD, so a change reaches PROD in three steps, each with its own deployment.</desc>
 <defs><marker id="dg-templating-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="dg-head" d="M0 0L10 5L0 10z"/></marker></defs>
-<rect class="dg-box dg-t-dev" x="10" y="85" width="200" height="110" rx="8"/><text class="dg-text dg-strong dg-mono dg-t-dev" x="110" y="127" text-anchor="middle">DEV/</text><text class="dg-text dg-sub dg-mono" x="110" y="144" text-anchor="middle">query DailySync_DEV</text><text class="dg-text dg-sub dg-mono" x="110" y="161" text-anchor="middle">FROM Subscribers_DEV</text>
-<rect class="dg-box dg-t-neutral" x="300" y="85" width="200" height="110" rx="8"/><text class="dg-text dg-strong dg-t-neutral" x="400" y="127" text-anchor="middle">template</text><text class="dg-text dg-sub dg-mono" x="400" y="144" text-anchor="middle">query DailySync&#123;&#123;&#123;suffix&#125;&#125;&#125;</text><text class="dg-text dg-sub dg-mono" x="400" y="161" text-anchor="middle">FROM Subscribers&#123;&#123;&#123;suffix&#125;&#125;&#125;</text>
-<path class="dg-line dg-t-neutral" d="M210 140L298 140" stroke-width="2" marker-end="url(#dg-templating-arrow)"/>
-<rect class="dg-box dg-t-sit" x="590" y="20" width="160" height="70" rx="8"/><text class="dg-text dg-strong dg-mono dg-t-sit" x="670" y="42" text-anchor="middle">SIT/</text><text class="dg-text dg-sub dg-mono" x="670" y="59" text-anchor="middle">query DailySync_SIT</text><text class="dg-text dg-sub dg-mono" x="670" y="76" text-anchor="middle">FROM Subscribers_SIT</text>
-<path class="dg-line dg-t-sit" d="M500 140L588 55" stroke-width="2" marker-end="url(#dg-templating-arrow)"/>
-<rect class="dg-box dg-t-uat" x="590" y="105" width="160" height="70" rx="8"/><text class="dg-text dg-strong dg-mono dg-t-uat" x="670" y="127" text-anchor="middle">UAT/</text><text class="dg-text dg-sub dg-mono" x="670" y="144" text-anchor="middle">query DailySync_UAT</text><text class="dg-text dg-sub dg-mono" x="670" y="161" text-anchor="middle">FROM Subscribers_UAT</text>
-<path class="dg-line dg-t-uat" d="M500 140L588 140" stroke-width="2" marker-end="url(#dg-templating-arrow)"/>
-<rect class="dg-box dg-t-prod" x="590" y="190" width="160" height="70" rx="8"/><text class="dg-text dg-strong dg-mono dg-t-prod" x="670" y="212" text-anchor="middle">PROD/</text><text class="dg-text dg-sub dg-mono" x="670" y="229" text-anchor="middle">query DailySync_PRD</text><text class="dg-text dg-sub dg-mono" x="670" y="246" text-anchor="middle">FROM Subscribers_PRD</text>
-<path class="dg-line dg-t-prod" d="M500 140L588 225" stroke-width="2" marker-end="url(#dg-templating-arrow)"/>
-<text class="dg-text dg-mono" x="255" y="228" font-size="11" text-anchor="middle">buildTemplate</text>
-<text class="dg-text" x="255" y="244" font-size="11" text-anchor="middle">market dev</text>
-<text class="dg-text dg-mono" x="540" y="285" font-size="11" text-anchor="middle">buildDefinition</text>
-<text class="dg-text" x="250" y="285" font-size="11" text-anchor="middle">createDeltaPkg runs both steps for every changed item</text>
+<rect class="dg-box dg-t-sit" x="10" y="30" width="200" height="100" rx="8"/><text class="dg-text dg-strong dg-mono dg-t-sit" x="110" y="67" text-anchor="middle">SIT/</text><text class="dg-text dg-sub dg-mono" x="110" y="84" text-anchor="middle">query DailySync_SIT</text><text class="dg-text dg-sub dg-mono" x="110" y="101" text-anchor="middle">FROM Subscribers_SIT</text>
+<rect class="dg-box dg-t-neutral" x="300" y="30" width="200" height="100" rx="8"/><text class="dg-text dg-strong dg-t-neutral" x="400" y="67" text-anchor="middle">template</text><text class="dg-text dg-sub dg-mono" x="400" y="84" text-anchor="middle">query DailySync&#123;&#123;&#123;suffix&#125;&#125;&#125;</text><text class="dg-text dg-sub dg-mono" x="400" y="101" text-anchor="middle">FROM Subscribers&#123;&#123;&#123;suffix&#125;&#125;&#125;</text>
+<rect class="dg-box dg-t-uat" x="590" y="30" width="160" height="100" rx="8"/><text class="dg-text dg-strong dg-mono dg-t-uat" x="670" y="67" text-anchor="middle">UAT/</text><text class="dg-text dg-sub dg-mono" x="670" y="84" text-anchor="middle">query DailySync_UAT</text><text class="dg-text dg-sub dg-mono" x="670" y="101" text-anchor="middle">FROM Subscribers_UAT</text>
+<path class="dg-line dg-t-sit" d="M210 80L298 80" stroke-width="2" marker-end="url(#dg-templating-arrow)"/>
+<path class="dg-line dg-t-uat" d="M500 80L588 80" stroke-width="2" marker-end="url(#dg-templating-arrow)"/>
+<text class="dg-text dg-mono" x="255" y="152" font-size="11" text-anchor="middle">buildTemplate</text>
+<text class="dg-text" x="255" y="168" font-size="11" text-anchor="middle">market sit</text>
+<text class="dg-text dg-mono" x="545" y="152" font-size="11" text-anchor="middle">buildDefinition</text>
+<text class="dg-text" x="545" y="168" font-size="11" text-anchor="middle">market uat</text>
+<text class="dg-text" x="380" y="196" font-size="11" text-anchor="middle">createDeltaPkg runs both steps for every changed item</text>
+<rect class="dg-box dg-t-dev" x="10" y="218" width="120" height="44" rx="8"/><text class="dg-text dg-strong dg-t-dev" x="70" y="235.5" text-anchor="middle">DEV</text><text class="dg-text dg-sub" x="70" y="252.5" text-anchor="middle">_DEV</text>
+<rect class="dg-box dg-t-sit" x="213" y="218" width="120" height="44" rx="8"/><text class="dg-text dg-strong dg-t-sit" x="273" y="235.5" text-anchor="middle">SIT</text><text class="dg-text dg-sub" x="273" y="252.5" text-anchor="middle">_SIT</text>
+<path class="dg-line dg-t-sit" d="M130 240L211 240" stroke-width="2" marker-end="url(#dg-templating-arrow)"/>
+<text class="dg-text" x="171.5" y="232" font-size="11" text-anchor="middle">step 1</text>
+<rect class="dg-box dg-t-uat" x="417" y="218" width="120" height="44" rx="8"/><text class="dg-text dg-strong dg-t-uat" x="477" y="235.5" text-anchor="middle">UAT</text><text class="dg-text dg-sub" x="477" y="252.5" text-anchor="middle">_UAT</text>
+<path class="dg-line dg-t-uat" d="M333 240L415 240" stroke-width="3" marker-end="url(#dg-templating-arrow)"/>
+<text class="dg-text" x="375" y="232" font-size="11" text-anchor="middle">step 2</text>
+<rect class="dg-box dg-t-prod" x="620" y="218" width="120" height="44" rx="8"/><text class="dg-text dg-strong dg-t-prod" x="680" y="235.5" text-anchor="middle">PROD</text><text class="dg-text dg-sub" x="680" y="252.5" text-anchor="middle">_PRD</text>
+<path class="dg-line dg-t-prod" d="M537 240L618 240" stroke-width="2" marker-end="url(#dg-templating-arrow)"/>
+<text class="dg-text" x="578.5" y="232" font-size="11" text-anchor="middle">step 3</text>
+<text class="dg-text" x="380" y="292" font-size="11" text-anchor="middle">each step builds from the BU below it: three steps, three deployments</text>
 </svg>

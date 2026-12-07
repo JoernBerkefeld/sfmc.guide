@@ -324,26 +324,101 @@ function environments() {
   return d;
 }
 
-// ── 2. Templating: one item, four keys ───────────────────────────────────────────
+// ── 2. Templating: one promotion step, built from the BU below ───────────────────
 function templating() {
   const d = new Diagram(
     'templating',
     760,
+    310,
+    'Templating builds the version of the next business unit from the one below it',
+    'One promotion step: the query DailySync_SIT in the SIT folder reads the shared data extension Subscribers_SIT. buildTemplate with market sit replaces the SIT suffix with a placeholder. buildDefinition with market uat fills it with the UAT suffix: DailySync_UAT reads Subscribers_UAT. createDeltaPkg runs both steps for every changed item. Every environment is built from the one below it: DEV to SIT, SIT to UAT, UAT to PROD, so a change reaches PROD in three steps, each with its own deployment.',
+  );
+  const item = (x, w, label, tone, suffix) =>
+    d.box({
+      x,
+      y: 30,
+      w,
+      h: 100,
+      tone,
+      label,
+      mono: tone !== 'neutral',
+      lines: [
+        { text: `query DailySync${suffix}`, mono: true },
+        { text: `FROM Subscribers${suffix}`, mono: true },
+      ],
+    });
+  item(10, 200, 'SIT/', 'sit', '_SIT');
+  item(300, 200, 'template', 'neutral', '{{{suffix}}}');
+  item(590, 160, 'UAT/', 'uat', '_UAT');
+  d.line({ from: [210, 80], to: [298, 80], arrow: true, width: 2, tone: 'sit' });
+  d.line({ from: [500, 80], to: [588, 80], arrow: true, width: 2, tone: 'uat' });
+  d.text({ x: 255, y: 152, label: 'buildTemplate', anchor: 'middle', mono: true, size: 11 });
+  d.text({ x: 255, y: 168, label: 'market sit', anchor: 'middle', size: 11 });
+  d.text({ x: 545, y: 152, label: 'buildDefinition', anchor: 'middle', mono: true, size: 11 });
+  d.text({ x: 545, y: 168, label: 'market uat', anchor: 'middle', size: 11 });
+  d.text({
+    x: 380,
+    y: 196,
+    label: 'createDeltaPkg runs both steps for every changed item',
+    anchor: 'middle',
+    size: 11,
+  });
+  const chain = [
+    ['DEV', 'dev', '_DEV'],
+    ['SIT', 'sit', '_SIT'],
+    ['UAT', 'uat', '_UAT'],
+    ['PROD', 'prod', '_PRD'],
+  ];
+  const xs = [10, 213, 417, 620];
+  chain.forEach(([name, tone, suffix], i) => {
+    d.box({ x: xs[i], y: 218, w: 120, h: 44, label: name, lines: [suffix], tone });
+    if (i > 0) {
+      d.line({
+        from: [xs[i - 1] + 120, 240],
+        to: [xs[i] - 2, 240],
+        arrow: true,
+        width: i === 2 ? 3 : 2,
+        tone,
+      });
+      d.text({
+        x: (xs[i - 1] + 120 + xs[i]) / 2,
+        y: 232,
+        label: `step ${i}`,
+        anchor: 'middle',
+        size: 11,
+      });
+    }
+  });
+  d.text({
+    x: 380,
+    y: 292,
+    label: 'each step builds from the BU below it: three steps, three deployments',
+    anchor: 'middle',
+    size: 11,
+  });
+  return d;
+}
+
+// ── 2b. Branch out: one UAT BU feeds three PROD BUs ──────────────────────────────
+function branchOut() {
+  const d = new Diagram(
+    'branch-out',
+    760,
     300,
-    'Templating turns the DEV version of an item into the version of each target business unit',
-    'The query DailySync_DEV on DEV reads the shared data extension Subscribers_DEV. buildTemplate replaces the DEV suffix with the placeholder suffix. buildDefinition fills the placeholder with the suffix of each target market: DailySync_SIT reads Subscribers_SIT, DailySync_UAT reads Subscribers_UAT and DailySync_PRD reads Subscribers_PRD. Only the suffix changes. createDeltaPkg runs both steps for every changed item.',
+    'Branch out: one lower business unit is the source for several higher ones',
+    'The query DailySync_UAT in the UAT folder is turned into a template with market uat. One build fills the template for each of three PROD business units, each with its own suffix of the same length: DailySync_PRA in PROD_A, DailySync_PRB in PROD_B and DailySync_PRC in PROD_C. The source list holds one business unit, the target list holds three.',
   );
   d.box({
     x: 10,
     y: 85,
     w: 200,
     h: 110,
-    tone: 'dev',
-    label: 'DEV/',
+    tone: 'uat',
+    label: 'UAT/',
     mono: true,
     lines: [
-      { text: 'query DailySync_DEV', mono: true },
-      { text: 'FROM Subscribers_DEV', mono: true },
+      { text: 'query DailySync_UAT', mono: true },
+      { text: 'FROM Subscribers_UAT', mono: true },
     ],
   });
   d.box({
@@ -357,19 +432,18 @@ function templating() {
       { text: 'FROM Subscribers{{{suffix}}}', mono: true },
     ],
   });
-  const targets = [
-    ['SIT/', 'sit', '_SIT', 20],
-    ['UAT/', 'uat', '_UAT', 105],
-    ['PROD/', 'prod', '_PRD', 190],
-  ];
-  d.line({ from: [210, 140], to: [298, 140], arrow: true, width: 2 });
-  for (const [label, tone, suffix, y] of targets) {
+  d.line({ from: [210, 140], to: [298, 140], arrow: true, width: 2, tone: 'uat' });
+  for (const [label, suffix, y] of [
+    ['PROD_A/', '_PRA', 20],
+    ['PROD_B/', '_PRB', 105],
+    ['PROD_C/', '_PRC', 190],
+  ]) {
     d.box({
       x: 590,
       y,
       w: 160,
       h: 70,
-      tone,
+      tone: 'prod',
       label,
       mono: true,
       lines: [
@@ -377,18 +451,12 @@ function templating() {
         { text: `FROM Subscribers${suffix}`, mono: true },
       ],
     });
-    d.line({ from: [500, 140], to: [588, y + 35], arrow: true, width: 2, tone });
+    d.line({ from: [500, 140], to: [588, y + 35], arrow: true, width: 2, tone: 'prod' });
   }
-  d.text({ x: 255, y: 228, label: 'buildTemplate', anchor: 'middle', mono: true, size: 11 });
-  d.text({ x: 255, y: 244, label: 'market dev', anchor: 'middle', size: 11 });
-  d.text({ x: 540, y: 285, label: 'buildDefinition', anchor: 'middle', mono: true, size: 11 });
-  d.text({
-    x: 250,
-    y: 285,
-    label: 'createDeltaPkg runs both steps for every changed item',
-    anchor: 'middle',
-    size: 11,
-  });
+  d.text({ x: 255, y: 228, label: 'source list:', anchor: 'middle', size: 11 });
+  d.text({ x: 255, y: 244, label: 'one BU', anchor: 'middle', size: 11 });
+  d.text({ x: 545, y: 285, label: 'target list: three BUs', anchor: 'middle', size: 11 });
+  d.text({ x: 250, y: 285, label: 'one build, three versions', anchor: 'middle', size: 11 });
   return d;
 }
 
@@ -612,7 +680,15 @@ function alternatives() {
   return d;
 }
 
-export const DIAGRAMS = [environments, templating, releaseFlow, hotfix, promotion, alternatives];
+export const DIAGRAMS = [
+  environments,
+  templating,
+  branchOut,
+  releaseFlow,
+  hotfix,
+  promotion,
+  alternatives,
+];
 
 /** @returns {{ name: string, svg: string, drawio: string }[]} every diagram rendered */
 export function renderAll() {

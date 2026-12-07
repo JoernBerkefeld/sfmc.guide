@@ -58,16 +58,18 @@ In most Salesforce products, one copy of the source code is deployed to every or
 - **Each environment is the source of the next step.** `mcdev createDeltaPkg` finds what changed by comparing **one BU folder** between two branches: the SIT folder for the step to UAT, the UAT folder for the step to PROD. That folder must be in Git.
 - **Hand changes stay visible.** If someone fixes something directly in a BU, the next retrieve shows it as a change, and it gets committed instead of being lost.
 
-In this example, every branch therefore holds the same five folders, one per BU. On the `uat` branch, they describe what each BU looks like once UAT has the latest release.
+In this example, every branch therefore holds the same five folders, one per BU. On each environment branch, its own folder is always current, for example the UAT folder on `uat`. The other folders can lag behind until the next release passes through.
 
-### Templating: how one change becomes four versions
+### Templating: how a change moves to the next BU
 
-You build a change once, in DEV. mcdev turns it into the SIT, UAT and PROD versions by templating:
+You build a change once, in DEV. After that, every environment's version is built from the environment below it: SIT from DEV, UAT from SIT, PROD from UAT. mcdev does this by templating:
 
-1. `buildTemplate` takes the DEV item and replaces DEV-specific values with placeholders. You configure these values as **markets**, one per environment.
-2. `buildDefinition` fills the placeholders with the values of each target market.
+1. `buildTemplate` takes the item from the source BU and replaces that BU's values with placeholders. You configure these values as **markets**, one per environment.
+2. `buildDefinition` fills the placeholders with the values of the target market.
 
-{% include diagram.html set="deployments" name="templating" caption="Only the suffix changes: the query `DailySync_DEV` becomes `DailySync_SIT`, `DailySync_UAT` and `DailySync_PRD`, and each reads its own copy of the shared Data Extension." %}
+{% include diagram.html set="deployments" name="templating" caption="One step: the query `DailySync_SIT` becomes `DailySync_UAT` and reads the UAT copy of the shared Data Extension. Only the suffix changes. A change reaches PROD in three steps, each built from the BU below." %}
+
+Because each step starts from what was checked on the level below, a release can take three deployments, and weeks or months, from DEV to PROD. Meanwhile, the next release is already on its way to SIT.
 
 You rarely run these two commands yourself. `createDeltaPkg` runs both for every item that changed. The settings it needs in `.mcdevrc.json` look like this:
 
@@ -145,6 +147,8 @@ How the BUs of one environment feed the next is the architect's decision. There 
 - **Branch out.** One lower BU is the source for several higher BUs. For example, the single UAT BU feeds three PROD BUs: one pair, with three BUs in the target list.
 - **One line per BU.** Each higher BU has its own BU on the level below, for example UAT-A → PROD-A and UAT-B → PROD-B. Each line gets its own source-target pair in `branchSourceTargetMapping`.
 
+{% include diagram.html set="deployments" name="branch-out" caption="Branch out: one build takes the UAT folder and writes a version for each of three PROD BUs, each with its own suffix." %}
+
 Either way, every BU needs its own suffix of the same length, and each environment branch still holds the folders of all BUs.
 
 ## Branches
@@ -157,7 +161,7 @@ Either way, every BU needs its own suffix of the same length, and each environme
 | `sit`, `uat`, `prod` | What is in that BU | Only pull requests, opened after the release was deployed to that BU |
 | `hotfix/*` | One urgent fix | Cut from the environment branch that has the problem |
 
-{% include diagram.html set="deployments" name="release-flow" caption="A release climbs one branch at a time. After each step, the environment branch is merged back down so `dev` always contains everything that is live." %}
+{% include diagram.html set="deployments" name="release-flow" caption="A release climbs one branch at a time. After each step, the environment branch is merged down into `dev`, so the next release branch starts from everything that is live." %}
 
 ## Promoting a release, step by step
 
@@ -172,7 +176,7 @@ The same steps repeat for every environment: DEV → SIT, then SIT → UAT, then
 5. **Deploy.** If the release has [manual steps](#changes-mcdev-cannot-do-alone), run the "before the deployment" part on the SIT BU first. Then deploy each target BU of the `sit` mapping, the parent BU first, so shared Data Extensions exist: `mcdev deploy MyCompany/_ParentBU_`, then `mcdev deploy MyCompany/SIT`. Useful options are `--validate` to check deployed journeys without publishing them, `--publish` to publish them, and `--refresh` to refresh triggered sends that use changed emails or content blocks. Then work through the "after the deployment" part of the manual steps.
 6. **Commit.** After a deployment, mcdev saves every deployed item into `retrieve/`, the way the BU now holds it. Commit those files to the release branch, not the package: the build leaves out fields that a retrieve keeps, so only the files saved after the deployment match the BU.
 7. **Open a pull request** from `release/2026-12` into `sit`. Reviewers see exactly what changed on the SIT BU. Merge it once the review passes.
-8. **Merge down.** Merge `sit` into `dev`, or into every lower branch, so the lower branches have what is now live above them.
+8. **Merge down into `dev`.** Merge `sit` into `dev` before the next release branch is cut from `dev`. For a release, that is enough: each step only compares the source folder, and the target branch gets that folder with the pull request itself. The next release then carries the latest state of every folder up through `sit`, `uat` and `prod`. Merging down through every lower branch, `prod` → `uat` → `sit` → `dev`, is only needed for [hotfixes](#hotfixes).
 
 For the next environment, start again at step 1 with `uat`. The release branch now has the SIT folder as it was deployed, and the step to UAT compares the SIT folder.
 
