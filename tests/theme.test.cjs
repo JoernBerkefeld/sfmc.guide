@@ -62,6 +62,11 @@ test('site templates keep their styles in _sass, not in inline <style> blocks or
         const html = read(f);
         assert.doesNotMatch(html, /<style\b/, `${f} has an inline <style> block; move it to a _sass partial`);
         assert.doesNotMatch(html, /style="[^"]*(#[0-9a-fA-F]{3,6}\b|rgba?\()/, `${f} sets a colour in a style attribute`);
+        // Scripts belong in assets/js (linted, cached). Exempt: head.html (theme must apply before
+        // the stylesheet; search config) and google-analytics.html (consent/analytics bootstrap).
+        if (!['_includes/head.html', '_includes/google-analytics.html'].includes(f)) {
+            assert.doesNotMatch(html, /<script(\s+type="[^"]*")?\s*>/, `${f} has an inline <script>; move it to assets/js`);
+        }
     }
 });
 

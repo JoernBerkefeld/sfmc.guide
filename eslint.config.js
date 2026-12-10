@@ -23,6 +23,8 @@ const BUILDER_FILES = [
   'assets/js/mcdev-pipeline-*.js',
   'assets/js/operation-tabs.js',
   'assets/js/differs-from-documentation.js',
+  'assets/js/ampscript-function-index.js',
+  'assets/js/handlebars-helper-index.js',
 ];
 // Browser ES modules loaded via <script type="module">.
 const MODULE_FILES = ['assets/js/sql-converter-ui.js'];

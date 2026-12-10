@@ -1,5 +1,6 @@
 {% comment %}
   Renders the searchable / filterable / sortable AMPscript function catalog table.
+  The filter/sort script is assets/js/ampscript-function-index.js.
 
   Shares its shape and `.cat-*` styling (in _sass/_function-index.scss) with
   handlebars-helper-index.html so the two catalogs stay visually and
@@ -129,7 +130,7 @@
   </div>
 </div>
 
-<p class="cat-count" id="afi-count"></p>
+<p class="cat-count" id="afi-count" data-verified="{{ afi_verified }}" data-noun="{{ afi_noun | escape }}"></p>
 
 <p class="cat-legend">
   <span class="cat-state cat-state--verified">Verified</span> means the function completed a runtime
@@ -191,166 +192,7 @@
   </table>
 </div>
 
-<script>
-(function () {
-  "use strict";
-  var searchInput = document.getElementById("afi-search");
-  var catSel = document.getElementById("afi-category");
-  var stateSel = document.getElementById("afi-state");
-  var mappingSel = document.getElementById("afi-mapping");
-  var ssjsMappingSel = document.getElementById("afi-ssjs-mapping");
-  var sortSel = document.getElementById("afi-sort");
-  var countEl = document.getElementById("afi-count");
-  var body = document.getElementById("afi-body");
-  if (!body) { return; }
-  var table = body.parentNode;
-
-  // The Handlebars and SSJS columns can each be rendered as an optional (hidden)
-  // column; reveal one whenever its own mapping filter narrows the list, so the
-  // equivalents you filter by become visible.
-  function syncMapCols() {
-    if (!table) { return; }
-    table.classList.toggle("cat-show-hbcol", !!(mappingSel && mappingSel.value !== ""));
-    table.classList.toggle("cat-show-ssjscol", !!(ssjsMappingSel && ssjsMappingSel.value !== ""));
-  }
-
-  var rows = Array.prototype.slice.call(body.querySelectorAll(".cat-row"));
-  var TOTAL = rows.length;
-  var VERIFIED = {{ afi_verified }};
-  var NOUN = {{ afi_noun | jsonify }};
-  var STATE_ORDER = { verified: 0, unverified: 1 };
-
-  // VS Code-style subsequence match: every query char must appear in order
-  // within the haystack, but not necessarily contiguously. Both are lowercased.
-  function fuzzyMatch(query, haystack) {
-    if (!query) { return true; }
-    var qi = 0;
-    for (var hi = 0; hi < haystack.length && qi < query.length; hi++) {
-      if (haystack.charAt(hi) === query.charAt(qi)) { qi += 1; }
-    }
-    return qi === query.length;
-  }
-
-  function apply() {
-    var query = searchInput ? searchInput.value.toLowerCase() : "";
-    var cat = catSel ? catSel.value : "";
-    var state = stateSel ? stateSel.value : "";
-    var mapping = mappingSel ? mappingSel.value : "";
-    var ssjsMapping = ssjsMappingSel ? ssjsMappingSel.value : "";
-    var total = 0;
-    var k, row, visible;
-
-    for (k = 0; k < rows.length; k++) {
-      row = rows[k];
-      visible = true;
-      if (cat && row.getAttribute("data-category") !== cat) { visible = false; }
-      if (visible && state && row.getAttribute("data-state") !== state) { visible = false; }
-      if (visible && mapping && row.getAttribute("data-mapping") !== mapping) { visible = false; }
-      if (visible && ssjsMapping && row.getAttribute("data-ssjs-mapping") !== ssjsMapping) { visible = false; }
-      if (visible && !fuzzyMatch(query, row.getAttribute("data-name") || "")) { visible = false; }
-      if (visible) {
-        row.classList.remove("is-hidden");
-        total += 1;
-      } else {
-        row.classList.add("is-hidden");
-      }
-    }
-
-    if (countEl) {
-      countEl.textContent =
-        "Showing " + total + " of " + TOTAL + " " + NOUN + " — " + VERIFIED + " runtime verified";
-    }
-  }
-
-  function rowName(row) {
-    return row.getAttribute("data-name") || "";
-  }
-
-  function byName(a, b) {
-    var na = rowName(a), nb = rowName(b);
-    return na < nb ? -1 : na > nb ? 1 : 0;
-  }
-
-  function sortRows() {
-    var mode = sortSel ? sortSel.value : "name";
-    var group = Array.prototype.slice.call(body.querySelectorAll(".cat-row"));
-    var ordered;
-
-    if (mode === "category") {
-      // Group by category (alphabetically), then by name within each bucket.
-      var catOrder = [];
-      var buckets = {};
-      for (var g = 0; g < group.length; g++) {
-        var c = group[g].getAttribute("data-category") || "";
-        if (!buckets[c]) { buckets[c] = []; catOrder.push(c); }
-        buckets[c].push(group[g]);
-      }
-      catOrder.sort(function (a, b) {
-        var la = a.toLowerCase(), lb = b.toLowerCase();
-        return la < lb ? -1 : la > lb ? 1 : 0;
-      });
-      ordered = [];
-      for (var i = 0; i < catOrder.length; i++) {
-        buckets[catOrder[i]].sort(byName);
-        ordered = ordered.concat(buckets[catOrder[i]]);
-      }
-    } else if (mode === "version") {
-      // Oldest API version first; Engagement-only rows (no version) last.
-      var versioned = [];
-      for (var v = 0; v < group.length; v++) {
-        var raw = group[v].getAttribute("data-version");
-        var num = raw ? parseInt(raw, 10) : NaN;
-        versioned.push({ row: group[v], key: isNaN(num) ? Infinity : num });
-      }
-      versioned.sort(function (a, b) {
-        return a.key - b.key || byName(a.row, b.row);
-      });
-      ordered = [];
-      for (var w = 0; w < versioned.length; w++) {
-        ordered.push(versioned[w].row);
-      }
-    } else if (mode === "state") {
-      // Verified first, then by name.
-      var decorated = [];
-      for (var m = 0; m < group.length; m++) {
-        var s = STATE_ORDER[group[m].getAttribute("data-state")];
-        decorated.push({ row: group[m], key: s === undefined ? 99 : s });
-      }
-      decorated.sort(function (a, b) {
-        return a.key - b.key || byName(a.row, b.row);
-      });
-      ordered = [];
-      for (var n = 0; n < decorated.length; n++) {
-        ordered.push(decorated[n].row);
-      }
-    } else {
-      ordered = group.slice();
-      ordered.sort(byName);
-    }
-
-    for (var o = 0; o < ordered.length; o++) {
-      body.appendChild(ordered[o]);
-    }
-    // Rebuild the master row list to reflect new DOM order.
-    rows = Array.prototype.slice.call(body.querySelectorAll(".cat-row"));
-  }
-
-  function refresh() {
-    sortRows();
-    apply();
-  }
-
-  if (searchInput) { searchInput.addEventListener("input", apply); }
-  if (catSel) { catSel.addEventListener("change", apply); }
-  if (stateSel) { stateSel.addEventListener("change", apply); }
-  if (mappingSel) { mappingSel.addEventListener("change", function () { syncMapCols(); apply(); }); }
-  if (ssjsMappingSel) { ssjsMappingSel.addEventListener("change", function () { syncMapCols(); apply(); }); }
-  if (sortSel) { sortSel.addEventListener("change", refresh); }
-
-  syncMapCols();
-  refresh();
-})();
-</script>
+<script src="{{ '/assets/js/ampscript-function-index.js' | relative_url | cache_bust }}" defer></script>
 {% else %}
 <p class="cat-empty">{{ include.empty }}</p>
 {% endif %}

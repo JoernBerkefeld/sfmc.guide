@@ -43,6 +43,8 @@ sw.js
 !assets/js/mcdev-pipeline-*.js
 !assets/js/operation-tabs.js
 !assets/js/differs-from-documentation.js
+!assets/js/ampscript-function-index.js
+!assets/js/handlebars-helper-index.js
 !assets/js/sql-converter-ui.js
 
 # Site, CI and package configuration
