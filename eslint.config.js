@@ -19,7 +19,11 @@ import sfmc from 'eslint-plugin-sfmc';
  * `eslint-plugin-unicorn` recommended.
  */
 
-const BUILDER_FILES = ['assets/js/mcdev-pipeline-*.js', 'assets/js/operation-tabs.js'];
+const BUILDER_FILES = [
+  'assets/js/mcdev-pipeline-*.js',
+  'assets/js/operation-tabs.js',
+  'assets/js/differs-from-documentation.js',
+];
 // Browser ES modules loaded via <script type="module">.
 const MODULE_FILES = ['assets/js/sql-converter-ui.js'];
 const TEST_FILES = [

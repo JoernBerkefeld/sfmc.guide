@@ -2142,13 +2142,6 @@
     "description": "Architect-oriented entry point for Marketing Cloud Next on sfmc.guide."
   },
   {
-    "name": "MCP Server for SFMC",
-    "url": "/tools/mcp-server-sfmc/",
-    "section": "Tools",
-    "type": "page",
-    "description": "Model Context Protocol server that gives AI assistants accurate AMPscript, SSJS, and Handlebars knowledge."
-  },
-  {
     "name": "MobilePush setup",
     "url": "/engagement/mobilepush/",
     "section": "Engagement",
@@ -2364,5 +2357,12 @@
     "section": "Tools",
     "type": "page",
     "description": "How the SFMC Language Service, eslint-plugin-sfmc, and prettier-plugin-sfmc share one source of truth — and why ESLint matters once CI and Git hooks enter the picture."
+  },
+  {
+    "name": "Writing Marketing Cloud Code with an AI Assistant: MCP Server for SFMC",
+    "url": "/tools/mcp-server-sfmc/",
+    "section": "Tools",
+    "type": "page",
+    "description": "How the MCP Server for SFMC keeps an AI assistant from guessing when it writes AMPscript, SSJS or Handlebars for Marketing Cloud Engagement and Next, shown on two real CloudPage tools."
   }
 ]

@@ -1,0 +1,217 @@
+@use "sass:map";
+@use "variables" as *;
+
+// Filterable card list of documentation discrepancies (_includes/differs-from-docs-list.html),
+// used by /engagement/differs-from-docs/ and /next/differs-from-docs/.
+
+// Discrepancy-type chips (A1..A7): fixed colours with white text, readable in light and dark.
+$dfd-dtype-colors: (
+  default: #64748b,
+  A1: #b91c1c,
+  A2: #c2410c,
+  A3: #a16207,
+  A4: #7c3aed,
+  A5: #0369a1,
+  A6: #15803d,
+  A7: #0e7490,
+);
+
+.dfd-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-end;
+  margin: 1.5rem 0 0.5rem;
+}
+.dfd-control {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.dfd-control > label {
+  font-size: 0.75rem;
+  color: $text-muted;
+}
+.dfd-control select,
+.dfd-control input[type="search"] {
+  background: $bg-surface;
+  color: $text-primary;
+  border: 1px solid $border-default;
+  border-radius: 0.5rem;
+  padding: 0.35em 0.6em;
+  font-size: 0.85rem;
+}
+.dfd-control--search {
+  flex: 1 1 16rem;
+  min-width: 12rem;
+}
+.dfd-control--search input[type="search"] {
+  width: 100%;
+}
+.dfd-count {
+  color: $text-muted;
+  font-size: 0.8rem;
+  margin: 0.75rem 0 1.25rem;
+}
+.dfd-empty {
+  background: $bg-elevated;
+  border: 1px dashed $border-default;
+  border-radius: 0.5rem;
+  padding: 1.25rem;
+  color: $text-secondary;
+}
+.dfd-card {
+  background: $bg-surface;
+  border: 1px solid $border-muted;
+  border-radius: 0.5rem;
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+}
+.dfd-card.is-hidden {
+  display: none;
+}
+.dfd-card__head {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.dfd-card__head code {
+  font-family: monospace;
+}
+.dfd-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+// Severity badges — shaped like .verified-badge (which we reuse), colored per level.
+.dfd-sev--high {
+  color: $color-danger;
+  background: fade($color-danger, 0.08);
+  border-color: fade($color-danger, 0.3);
+}
+.dfd-sev--medium {
+  color: $color-warning;
+  background: fade($color-warning, 0.08);
+  border-color: fade($color-warning, 0.3);
+}
+.dfd-sev--low {
+  color: $text-muted;
+  background: $bg-elevated;
+  border-color: $border-default;
+}
+// Discrepancy-type icon — compact colored chip carrying the type code (A1..A7).
+.dfd-dtype {
+  display: inline-flex;
+  align-items: center;
+  color: #fff;
+  background: map.get($dfd-dtype-colors, default);
+  border-radius: 0.35rem;
+  padding: 0 0.35em;
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-family: monospace;
+  line-height: 1.6;
+
+  @each $code, $color in $dfd-dtype-colors {
+    &--#{$code} { background: $color; }
+  }
+}
+// Plain-text description of the discrepancy-type code, shown next to its chip.
+.dfd-dtype-desc {
+  font-size: 0.75rem;
+  color: $text-muted;
+}
+// Collapsible copy-paste test script that reproduces the discrepancy.
+.dfd-testscript {
+  margin: 0.5rem 0 0;
+}
+.dfd-testscript > summary {
+  cursor: pointer;
+  font-size: 0.72rem;
+  color: $text-secondary;
+}
+.dfd-testscript > summary:hover {
+  color: $text-primary;
+}
+.dfd-testscript pre {
+  margin: 0.5rem 0 0;
+}
+// Placeholder note shown when a finding's test script still needs manual review.
+.dfd-card__testscript-note {
+  margin: 0.5rem 0 0;
+  font-size: 0.72rem;
+  color: $text-muted;
+}
+// Link to the representative official documentation page, at the card bottom.
+.dfd-card__ref {
+  margin: 0.5rem 0 0;
+  font-size: 0.72rem;
+}
+.dfd-card__ref a {
+  color: $text-secondary;
+}
+// Category label pill.
+.dfd-tag {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.7rem;
+  padding: 0.15em 0.6em;
+  border: 1px solid $border-default;
+  border-radius: 9999px;
+  background: $bg-elevated;
+  color: $text-secondary;
+}
+// Discrepancy-type multi-select popover, doubling as the legend.
+.dfd-legend {
+  background: $bg-surface;
+  border: 1px solid $border-default;
+  border-radius: 0.5rem;
+  font-size: 0.8rem;
+}
+.dfd-legend > summary {
+  cursor: pointer;
+  padding: 0.35em 0.75em;
+  color: $text-primary;
+  list-style: none;
+}
+.dfd-legend > summary::-webkit-details-marker {
+  display: none;
+}
+.dfd-legend__toggle {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.5em 0.85em;
+  border-top: 1px solid $border-muted;
+}
+.dfd-legend__toggle button {
+  cursor: pointer;
+  font-size: 0.72rem;
+  padding: 0.2em 0.7em;
+  border: 1px solid $border-default;
+  border-radius: 9999px;
+  background: $bg-elevated;
+  color: $text-primary;
+}
+.dfd-legend__toggle button:hover {
+  background: $bg-hover;
+}
+.dfd-legend__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.5em 0.85em 0.85em;
+  border-top: 1px solid $border-muted;
+}
+.dfd-legend__item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: $text-secondary;
+  cursor: pointer;
+}
+.dfd-legend__item input {
+  margin: 0;
+}

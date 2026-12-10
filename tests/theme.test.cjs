@@ -43,6 +43,28 @@ test('no Sass rgba() on a colour variable (use fade() instead)', () => {
     }
 });
 
+test('site templates keep their styles in _sass, not in inline <style> blocks or style colours', () => {
+    // Inline CSS bypasses the theme: it was how the differs-from-docs cards stayed light in dark mode.
+    // Exempt: CloudPage code that the site shows and offers for download, not site styling.
+    const shippedCode = new Set(['_includes/journey-tools/client.html', '_includes/journey-tools/failed-sends-bundle.html',
+        '_includes/journey-tools/journey-lookup-bundle.html', '_includes/mobilepush/check-page.html']);
+    const files = [];
+    const walk = (d) => {
+        for (const e of fs.readdirSync(path.join(root, d), { withFileTypes: true })) {
+            const p = path.join(d, e.name).replaceAll('\\', '/');
+            if (e.isDirectory()) walk(p);
+            else if (p.endsWith('.html') && !shippedCode.has(p)) files.push(p);
+        }
+    };
+    walk('_includes');
+    walk('_layouts');
+    for (const f of files) {
+        const html = read(f);
+        assert.doesNotMatch(html, /<style\b/, `${f} has an inline <style> block; move it to a _sass partial`);
+        assert.doesNotMatch(html, /style="[^"]*(#[0-9a-fA-F]{3,6}\b|rgba?\()/, `${f} sets a colour in a style attribute`);
+    }
+});
+
 test('footer has the theme dropdown and head sets the theme before the stylesheet', () => {
     const footer = read('_includes/footer.html');
     for (const v of ['auto', 'light', 'dark']) {
