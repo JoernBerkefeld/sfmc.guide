@@ -28,6 +28,20 @@ test('MobilePush check page section exists, is linked and carries the production
     assert.match(section, /\{% include callout\.html type="warning"[^%]*production data/);
 });
 
+test('MobilePush page links every section of its table of contents to a heading', () => {
+    const slug = (heading) =>
+        heading
+            .toLowerCase()
+            .replaceAll(/[^a-z0-9 -]/g, '')
+            .replaceAll(' ', '-');
+    const headings = new Set([...page.matchAll(/^#{2,3} (.+)$/gm)].map((m) => slug(m[1])));
+    const anchors = [...page.matchAll(/\]\(#([a-z0-9-]+)\)/g)].map((m) => m[1]);
+    assert.ok(anchors.length > 0, 'page has in-page links');
+    for (const anchor of anchors) {
+        assert.ok(headings.has(anchor), `in-page link #${anchor} has a heading`);
+    }
+});
+
 test('MobilePush check page source ships without any setting filled in', () => {
     assert.ok(source.startsWith('<script runat="server">'), 'source block found');
     assert.ok(source.endsWith('</script>'));

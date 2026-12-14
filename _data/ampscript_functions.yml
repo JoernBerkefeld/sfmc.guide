@@ -1553,7 +1553,7 @@
     - name: "Platform.Function.Lookup"
       url: "https://ssjs.guide/platform-functions/lookup/"
   mcnNotes: "In MCN, search arguments must be provided in column/value pairs - an odd count causes an error. Tested in a Next email on a marketing object: filters on the key field and on non-key number and boolean fields return the field of the matching record, and a number key accepts the value as a string or a number."
-  description: "Returns a single field value from the first matching row in a data extension. A no-match returns an empty string."
+  description: "Returns a single field value from the first matching row in a data extension. When no row matches, the result prints as empty and Empty() is true, but it is not equal to an empty string; test it with Empty()."
   guideUrl: "https://ampscript.guide/lookup/"
 - name: "LookupOrderedRows"
   slug: "lookuporderedrows"

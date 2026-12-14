@@ -22,6 +22,8 @@ To check the result, this page ends with a small CloudPage for your app develope
 - [How it works](#how-it-works)
 - [Getting started](#getting-started)
 - [How contacts and devices are created and updated](#how-contacts-and-devices-are-created-and-updated)
+- [Contact key set after the first registration](#contact-key-set-after-the-first-registration)
+- [Setting the contact key in the right place](#setting-the-contact-key-in-the-right-place)
 - [Push consent](#push-consent)
 - [Troubleshooting: contact exists but has no device](#troubleshooting-contact-exists-but-has-no-device)
 - [Check page for app developers](#check-page-for-app-developers)
@@ -67,8 +69,8 @@ Enabling an optional setting expands the form with its own fields:
 ### App team
 
 1. **Add the SDK** and configure it with the four values from the Marketing Cloud team. Android also needs Firebase set up correctly, otherwise the SDK fails to start.
-2. **Set the contact key** as soon as the user is known: `setProfileId(yourId)` in current SDKs, `setContactKey(yourId)` in older ones.
-3. **Delay the registration until the key is set**: `delayRegistrationUntilContactKeyIsSet = true`. Without it, the first registration goes out with a generated key before login.
+2. **Set the contact key** as soon as the user is known. The call depends on the SDK version: `identity.edit` with `profileId` from version 10, `setProfileId(yourId)` in versions 8 and 9, `setContactKey(yourId)` before that. See [Setting the contact key in the right place](#setting-the-contact-key-in-the-right-place).
+3. **Delay the registration until the key is set**: `setDelayRegistrationUntilContactKeyIsSet(true)` in the SDK configuration (the default is `false`). Without it, the first registration goes out before login and Marketing Cloud gives the contact a random GUID as key. Leave it off only if you also want to message users who never log in.
 4. **Request notification permission** and pass the push token to the SDK (on iOS from `didRegisterForRemoteNotifications`).
 5. **Turn on SDK logging** in test builds. The log shows whether the SDK started, which contact key and device ID were sent, and the server's response.
 
@@ -88,10 +90,62 @@ Enabling an optional setting expands the form with its own fields:
 | Contact key set, contact **does not exist** | New contact with your key, device attached |
 | Contact key set, contact **already exists** (from email, API, import) | Device attached to the existing contact. No duplicate. Email data, data extensions and other attributes stay as they are |
 | **No** contact key set | Marketing Cloud first tries to match the device's push token to an existing contact. Without a match, it creates a contact with a generated key, which does not merge with your contact later |
-| Key set **after** the first registration | Device moves to your contact; the generated contact stays behind without a device ("orphaned") |
+| Key set **after** the first registration | Device moves to your contact; the generated contact stays behind without a device ("orphaned"). [Details](#contact-key-set-after-the-first-registration) |
 | Second phone, same user | Second device under the same contact |
 | Another user logs in on the same phone | Device moves to the other user's contact |
 | No notification permission yet | Device exists, push token may be empty, status not opted in |
+
+## Contact key set after the first registration
+
+This is the case when registration is not delayed (the default) and the app learns the user's ID only at login.
+
+1. **First app start:** the SDK registers without a contact key. Marketing Cloud creates an anonymous contact with a random GUID as key and attaches the device to it.
+2. **Login:** the app sets the contact key. Nothing else is needed: the changed key is itself a registration change, and the SDK sends it on its own. There is no separate call to trigger a registration.
+3. **In Marketing Cloud:** the device moves to the contact with your key, which is created if it does not exist. The anonymous contact stays, without a device. The two contacts are not merged.
+
+How long it takes:
+
+- The SDK sends a change within about one minute, and not more often than once a minute.
+- A failed send is retried with growing pauses, up to once a day, until it succeeds.
+- After a successful send, allow up to 15 minutes until Marketing Cloud shows the change.
+
+What it costs:
+
+- Every install that starts before login leaves one contact without a device behind. These count as contacts until someone deletes them.
+- A contact key can be changed later but not cleared. On logout the device stays with the last user's contact until another key is set; if your users must not get pushes after logout, turn push off in the SDK at logout.
+
+So choose per app, together with the app team:
+
+| You want to message | Contact key | Delay registration |
+|---|---|---|
+| Known users only | Set at login | On |
+| Anonymous and known users | Set at login | Off; accept the leftover contacts and clean them up |
+| Anonymous users only | Never set | Off |
+
+## Setting the contact key in the right place
+
+The unified SDK is a shell around several modules: Marketing Cloud Engagement (MobilePush), Marketing Cloud Next (Mobile App Messaging), Data Cloud and Personalization. Each can have its own identity. MobilePush only registers the device under your ID if the ID reaches the Engagement module.
+
+| SDK version | Call that sets the key for MobilePush | Read it back |
+|---|---|---|
+| 10 and later | Android: `sfmcSdk.identity.edit { profileId = "yourId" }` inside `SFMCSdk.requestSdk`<br>iOS: `SFMCSdk.identity.edit` with `model.profileId = "yourId"` | Android: `sfmcSdk.identity.profileId`<br>iOS: `SFMCSdk.identity.get()?.profileId` |
+| 8 and 9 | `identity.setProfileId("yourId")` for all modules, or for push only: `setProfileId("yourId", ModuleIdentifier.PUSH)` on Android, `setProfileId([ModuleName.push: "yourId"])` on iOS | Android: `sfmcSdk.mp { it.moduleIdentity.profileId }`<br>iOS: `SFMCSdk.requestPushSdk { mp in mp.contactKey() }` |
+| 7 and earlier | Android: `registrationManager.edit().setContactKey("yourId").commit()`<br>iOS: `sfmc_setContactKey("yourId")` | Android: `registrationManager.getContactKey()`<br>iOS: `sfmc_contactKey()` |
+
+Where it goes wrong:
+
+- **Wrong identity field (version 10 and later).** The identity has two kinds of ID: `profileId` is the contact key for Marketing Cloud Engagement; `partyIdentificationNumber`, `partyIdentificationName` and `partyIdentificationType` belong to Marketing Cloud Next. An app that fills only the party fields never gives MobilePush a contact key.
+- **Wrong module (versions 8 and 9).** `setProfileId` with a module list sets the ID only for the modules named. If the list names another module but not push, MobilePush keeps the old key or none. Without a module the ID goes to all modules, which is the safe choice unless Data Cloud or Personalization need a different ID.
+- **Delay flag in the wrong configuration.** `setDelayRegistrationUntilContactKeyIsSet` belongs to the Engagement module's configuration (`engagementModuleConfig` from version 10, `pushModuleConfig` in version 8 on Android; `MarketingCloudSdkConfigBuilder` from version 10, `PushConfigBuilder` in version 8 on iOS).
+- **Old call left in after an upgrade.** From version 8 the version 7 calls are marked as deprecated; replace them instead of keeping both.
+- **Call made before the SDK is ready.** Set the key inside the SDK's ready callback (`SFMCSdk.requestSdk` on Android), not right after starting the initialization.
+- **Value not usable.** The key must not be empty and must not have spaces at the start or end.
+
+How the app team can prove it on the device:
+
+1. Read the key back with the call from the table, right after setting it.
+2. Listen for registrations: `setRegistrationCallback` on iOS, `registerForRegistrationEvents` on Android. The registration that was sent contains the contact key (`subscriberKey`) and the device ID.
+3. Print the SDK state (`SFMCSdk.state()` on iOS, `getSdkState()` on Android) into the test log.
 
 ## Push consent
 
@@ -113,7 +167,7 @@ The contact and the device registration reach Marketing Cloud by different route
 | Symptom in the SDK log | Likely cause | What to check |
 |---|---|---|
 | SDK not started, init errors | Wrong configuration, Firebase missing (Android) | App ID, Access Token, App Endpoint, MID, Firebase setup |
-| Nothing sent | Delayed registration and the key is never set, set through the wrong call, or set for one SDK module only instead of for push | `setProfileId` / `setContactKey` call and when it runs |
+| Nothing sent | Delayed registration and the key is never set, set through the wrong call, or set for another SDK module instead of for push | [The call for your SDK version](#setting-the-contact-key-in-the-right-place) and when it runs |
 | Sent, but with another contact key | Key not set, set too late, different format (case, prefix, email instead of ID), shared test phone | Search Contact Builder for the key or device ID from the log |
 | Sent with your exact key and accepted | You are looking in the wrong place | The contact's MobilePush section, the right business unit, waited 15 minutes |
 | Sent and rejected, or retrying | Network blocked, wrong endpoint | Server response in the log; firewall or proxy on the test network |
@@ -168,15 +222,16 @@ As long as a setting is missing or the password is too short, the page shows onl
 
 The topic is spread across the SDK developer guides (app side) and Salesforce Help (Marketing Cloud side), and the important rules sit on pages with unexpected titles. These search terms get you there fastest:
 
-- `setProfileId` and "Register Contacts" (MobilePush SDK): how the contact key is set and what happens without one
-- "Contact Dissociation": orphaned contacts and `delayRegistrationUntilContactKeyIsSet`
+- "Set the Contact Key" and "Determine Your Contact Key Strategy" (Engagement SDK): how the contact key is set per SDK version and what happens without one
+- "Contact Dissociation": orphaned contacts and `setDelayRegistrationUntilContactKeyIsSet`
 - "Troubleshoot Initialization and Registration": SDK start and registration problems
 - "MobilePush" in Salesforce Help, Mobile Studio section: the Marketing Cloud side (app setup, credentials, contacts)
 
 Useful starting points:
 
-- [MobilePush module overview](https://developer.salesforce.com/docs/marketing/mobile-unified-sdk/guide/overview.html)
-- [Register contacts](https://developer.salesforce.com/docs/marketing/mobile-unified-sdk/guide/register-contacts-with-marketing-cloud.html)
-- [Contact dissociation](https://developer.salesforce.com/docs/marketing/mobile-unified-sdk/guide/contact-dissociation.html)
-- [Troubleshoot initialization and registration](https://developer.salesforce.com/docs/marketing/mobile-unified-sdk/guide/troubleshooting.html)
-- [How the MobilePush module works](https://developer.salesforce.com/docs/marketing/mobile-unified-sdk/guide/how-the-sdk-works.html)
+- [Use the SDK with Marketing Cloud Engagement](https://developer.salesforce.com/docs/marketing/mobile-unified-sdk/guide/mc_engagement.html)
+- [Determine your contact key strategy](https://developer.salesforce.com/docs/marketing/mobile-unified-sdk/guide/mc_engagement_register_contacts_devices_determine_key_strategy.html)
+- [Set the contact key](https://developer.salesforce.com/docs/marketing/mobile-unified-sdk/guide/mc_engagement_register_contacts_devices_set_contact_key.html)
+- [Contact dissociation](https://developer.salesforce.com/docs/marketing/mobile-unified-sdk/guide/mc_engagement_register_contacts_devices_contact_dissociation.html)
+- [Troubleshoot initialization and registration](https://developer.salesforce.com/docs/marketing/mobile-unified-sdk/guide/mc_engagement_troubleshooting_initialization_registration.html)
+- [How the Engagement SDK works](https://developer.salesforce.com/docs/marketing/mobile-unified-sdk/guide/engagement_sdk_guides_before_you_begin_how_works.html)
