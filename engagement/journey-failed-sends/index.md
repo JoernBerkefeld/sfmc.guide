@@ -435,4 +435,5 @@ What we tested for the skipped sends, on a test business unit with five held con
 
 - [Who entered a journey, and which journeys is a contact in](/engagement/journey-contacts/): the first tool, with the same login and setup
 - [Where AMPscript, SSJS and JavaScript can be saved](/engagement/code-persistence/)
+- [Writing Marketing Cloud code with an AI assistant](/tools/mcp-server-sfmc/): how the code of this tool was written and checked
 - [ssjs.guide](https://ssjs.guide) for the SSJS reference

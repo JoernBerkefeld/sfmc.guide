@@ -45,34 +45,34 @@ function sampleWizardState() {
     envBUs: {
       DEV: ['DEV'],
       SIT: ['SIT'],
-      QA: ['EUN_QA', 'EUS_QA'],
-      UAT: ['EUN_UAT', 'EUS_UAT'],
-      Prod: ['BrandX_EUN', 'BrandX_EUS'],
+      QA: ['North_QA', 'South_QA'],
+      UAT: ['North_UAT', 'South_UAT'],
+      Prod: ['BrandX_North', 'BrandX_South'],
     },
     // Real per-hop lineage mirroring the gold config's structure: each target BU points at the
     // upstream (source) BU it deploys from. Single-BU hops (DEV->SIT, SIT->QA) stay single-source;
-    // QA->UAT and UAT->Prod are multi-BU-source hops (EUN/EUS split into two pipelines each).
+    // QA->UAT and UAT->Prod are multi-BU-source hops (North/South split into two pipelines each).
     lineage: {
       SIT: 'DEV',
-      EUN_QA: 'SIT',
-      EUS_QA: 'SIT',
-      EUN_UAT: 'EUN_QA',
-      EUS_UAT: 'EUS_QA',
-      BrandX_EUN: 'EUN_UAT',
-      BrandX_EUS: 'EUS_UAT',
+      North_QA: 'SIT',
+      South_QA: 'SIT',
+      North_UAT: 'North_QA',
+      South_UAT: 'South_QA',
+      BrandX_North: 'North_UAT',
+      BrandX_South: 'South_UAT',
     },
     separator: '_',
     suffixes: {
       DEV: '_DEV',
       SIT: '_SIT',
-      EUN_QA: '_QAN',
-      EUS_QA: '_QAS',
-      EUN_UAT: '_UATN',
-      EUS_UAT: '_UATS',
-      BrandX_EUN: '_RSN',
-      BrandX_EUS: '_RSS',
+      North_QA: '_QAN',
+      South_QA: '_QAS',
+      North_UAT: '_UATN',
+      South_UAT: '_UATS',
+      BrandX_North: '_RSN',
+      BrandX_South: '_BXS',
     },
-    prodBUs: ['BrandX_EUN', 'BrandX_EUS'],
+    prodBUs: ['BrandX_North', 'BrandX_South'],
     sharedDEs: true,
   };
 }
@@ -262,8 +262,8 @@ test('buildConfig emits mpb_ markets for every env-BU', () => {
   assert.ok(marketNames.includes('mpb_DEV'));
   assert.ok(marketNames.includes('mpb_SIT'));
   // multi-BU env -> mpb_<env>_<bu>
-  assert.ok(marketNames.includes('mpb_QA_EUN_QA'));
-  assert.ok(marketNames.includes('mpb_QA_EUS_QA'));
+  assert.ok(marketNames.includes('mpb_QA_North_QA'));
+  assert.ok(marketNames.includes('mpb_QA_South_QA'));
   // every generated market carries ONLY a real suffix (no mpb_managed/env/bu/parent markers)
   const generated = marketNames.filter((n) => n.startsWith('mpb_'));
   for (const name of generated) {
@@ -300,27 +300,27 @@ test('buildConfig builds source/target marketLists per hop', () => {
     assert.equal(keys.length, 1, `${name} must map exactly one BU`);
   }
 
-  // Multi-BU-SOURCE hop (QA -> UAT): EUN_QA and EUS_QA are two distinct upstream BUs, so the hop
+  // Multi-BU-SOURCE hop (QA -> UAT): North_QA and South_QA are two distinct upstream BUs, so the hop
   // splits into two per-source pipelines, each named with the <sourceBuSlug> infix and 1 BU each.
   const uatSourceNames = mls.filter(
     (n) => n.startsWith('mpb_deployment-uat-') && n.endsWith('-source') && !n.includes('-parent-'),
   );
   assert.deepEqual(
     uatSourceNames.toSorted((a, b) => a.localeCompare(b)),
-    ['mpb_deployment-uat-EUN_QA-source', 'mpb_deployment-uat-EUS_QA-source'],
+    ['mpb_deployment-uat-North_QA-source', 'mpb_deployment-uat-South_QA-source'],
     'a multi-source hop emits one <sourceBuSlug>-source marketList per upstream BU',
   );
-  assert.deepEqual(out.marketList['mpb_deployment-uat-EUN_QA-source'], {
-    'ssjs/EUN_QA': 'mpb_QA_EUN_QA',
+  assert.deepEqual(out.marketList['mpb_deployment-uat-North_QA-source'], {
+    'ssjs/North_QA': 'mpb_QA_North_QA',
   });
-  assert.deepEqual(out.marketList['mpb_deployment-uat-EUS_QA-source'], {
-    'ssjs/EUS_QA': 'mpb_QA_EUS_QA',
+  assert.deepEqual(out.marketList['mpb_deployment-uat-South_QA-source'], {
+    'ssjs/South_QA': 'mpb_QA_South_QA',
   });
-  assert.deepEqual(out.marketList['mpb_deployment-uat-EUN_QA-target'], {
-    'ssjs/EUN_UAT': 'mpb_UAT_EUN_UAT',
+  assert.deepEqual(out.marketList['mpb_deployment-uat-North_QA-target'], {
+    'ssjs/North_UAT': 'mpb_UAT_North_UAT',
   });
-  assert.deepEqual(out.marketList['mpb_deployment-uat-EUS_QA-target'], {
-    'ssjs/EUS_UAT': 'mpb_UAT_EUS_UAT',
+  assert.deepEqual(out.marketList['mpb_deployment-uat-South_QA-target'], {
+    'ssjs/South_UAT': 'mpb_UAT_South_UAT',
   });
 });
 
@@ -330,8 +330,8 @@ test('buildConfig groups a multi-target-single-source hop into one source + mult
   const out = buildConfig(sampleWizardState(), sampleConfig);
   assert.deepEqual(out.marketList['mpb_deployment-qa-source'], { 'ssjs/SIT': 'mpb_SIT' });
   assert.deepEqual(out.marketList['mpb_deployment-qa-target'], {
-    'ssjs/EUN_QA': 'mpb_QA_EUN_QA',
-    'ssjs/EUS_QA': 'mpb_QA_EUS_QA',
+    'ssjs/North_QA': 'mpb_QA_North_QA',
+    'ssjs/South_QA': 'mpb_QA_South_QA',
   });
   const branchMap = out.options.deployment.branchSourceTargetMapping;
   assert.equal(branchMap.qa['mpb_deployment-qa-source'], 'mpb_deployment-qa-target');
@@ -363,20 +363,20 @@ test('buildConfig parent pipeline uses a stringLike include filter with [_] sepa
 
 test('buildConfig parent bands follow each hop (QA→UAT hop bands on each source BU suffix)', () => {
   const out = buildConfig(sampleWizardState(), sampleConfig);
-  // QA→UAT is two lineage groups (EUN_QA / EUS_QA), so two parent pairs, each 1:1.
-  const eunSource = out.marketList['mpb_deployment-uat-EUN_QA-parent-source'];
-  const eusSource = out.marketList['mpb_deployment-uat-EUS_QA-parent-source'];
-  assert.ok(eunSource, 'a parent-source exists for the EUN_QA group');
-  assert.ok(eusSource, 'a parent-source exists for the EUS_QA group');
-  // Suffixes from sampleWizardState(): EUN_QA=_QAN, EUS_QA=_QAS.
+  // QA→UAT is two lineage groups (North_QA / South_QA), so two parent pairs, each 1:1.
+  const eunSource = out.marketList['mpb_deployment-uat-North_QA-parent-source'];
+  const eusSource = out.marketList['mpb_deployment-uat-South_QA-parent-source'];
+  assert.ok(eunSource, 'a parent-source exists for the North_QA group');
+  assert.ok(eusSource, 'a parent-source exists for the South_QA group');
+  // Suffixes from sampleWizardState(): North_QA=_QAN, South_QA=_QAS.
   assert.deepEqual(eunSource.filter.include.key['*'], ['%[_]QAN', '%[_]QAN[_][_]s%']);
   assert.deepEqual(eusSource.filter.include.key['*'], ['%[_]QAS', '%[_]QAS[_][_]s%']);
-  assert.equal(eunSource['ssjs/_ParentBU_'], 'mpb_QA_EUN_QA');
-  assert.equal(eusSource['ssjs/_ParentBU_'], 'mpb_QA_EUS_QA');
-  const eunTarget = out.marketList['mpb_deployment-uat-EUN_QA-parent-target'];
-  const eusTarget = out.marketList['mpb_deployment-uat-EUS_QA-parent-target'];
-  assert.equal(eunTarget['ssjs/_ParentBU_'], 'mpb_UAT_EUN_UAT');
-  assert.equal(eusTarget['ssjs/_ParentBU_'], 'mpb_UAT_EUS_UAT');
+  assert.equal(eunSource['ssjs/_ParentBU_'], 'mpb_QA_North_QA');
+  assert.equal(eusSource['ssjs/_ParentBU_'], 'mpb_QA_South_QA');
+  const eunTarget = out.marketList['mpb_deployment-uat-North_QA-parent-target'];
+  const eusTarget = out.marketList['mpb_deployment-uat-South_QA-parent-target'];
+  assert.equal(eunTarget['ssjs/_ParentBU_'], 'mpb_UAT_North_UAT');
+  assert.equal(eusTarget['ssjs/_ParentBU_'], 'mpb_UAT_South_UAT');
   assert.equal(typeof eunTarget['ssjs/_ParentBU_'], 'string', '1:1 target stays a string');
   assert.equal(typeof eusTarget['ssjs/_ParentBU_'], 'string', '1:1 target stays a string');
 });
@@ -403,20 +403,20 @@ test('buildConfig nests each parent pair under the same target branch as its chi
   assert.equal(branchMap.sit['mpb_deployment-sit-source'], 'mpb_deployment-sit-target');
   // QA→UAT parent pairs sit under `uat` alongside each matching child pair.
   assert.equal(
-    branchMap.uat['mpb_deployment-uat-EUN_QA-parent-source'],
-    'mpb_deployment-uat-EUN_QA-parent-target',
+    branchMap.uat['mpb_deployment-uat-North_QA-parent-source'],
+    'mpb_deployment-uat-North_QA-parent-target',
   );
   assert.equal(
-    branchMap.uat['mpb_deployment-uat-EUS_QA-parent-source'],
-    'mpb_deployment-uat-EUS_QA-parent-target',
+    branchMap.uat['mpb_deployment-uat-South_QA-parent-source'],
+    'mpb_deployment-uat-South_QA-parent-target',
   );
   assert.equal(
-    branchMap.uat['mpb_deployment-uat-EUN_QA-source'],
-    'mpb_deployment-uat-EUN_QA-target',
+    branchMap.uat['mpb_deployment-uat-North_QA-source'],
+    'mpb_deployment-uat-North_QA-target',
   );
   assert.equal(
-    branchMap.uat['mpb_deployment-uat-EUS_QA-source'],
-    'mpb_deployment-uat-EUS_QA-target',
+    branchMap.uat['mpb_deployment-uat-South_QA-source'],
+    'mpb_deployment-uat-South_QA-target',
   );
 });
 
@@ -465,12 +465,12 @@ test('buildConfig branchSourceTargetMapping nests every source->target pair (no 
     'a two-source hop nests two source->target pairs under its branch',
   );
   assert.equal(
-    branchMap.uat['mpb_deployment-uat-EUN_QA-source'],
-    'mpb_deployment-uat-EUN_QA-target',
+    branchMap.uat['mpb_deployment-uat-North_QA-source'],
+    'mpb_deployment-uat-North_QA-target',
   );
   assert.equal(
-    branchMap.uat['mpb_deployment-uat-EUS_QA-source'],
-    'mpb_deployment-uat-EUS_QA-target',
+    branchMap.uat['mpb_deployment-uat-South_QA-source'],
+    'mpb_deployment-uat-South_QA-target',
   );
   // targetBranchBuMapping is no longer generated by the tool (superseded by mpb_pipeline): any value
   // present is the user's own, left byte-for-byte unchanged rather than tool-overwritten.
@@ -489,8 +489,8 @@ test('buildConfig nests a hop under the user-supplied envBranches branch (WS3)',
   const branchMap = out.options.deployment.branchSourceTargetMapping;
   assert.ok(branchMap.production, 'the hop is keyed under the custom branch');
   assert.equal(
-    branchMap.production['mpb_deployment-production-EUN_UAT-source'],
-    'mpb_deployment-production-EUN_UAT-target',
+    branchMap.production['mpb_deployment-production-North_UAT-source'],
+    'mpb_deployment-production-North_UAT-target',
     'the pipeline pair nests under the custom branch',
   );
   // The user-authored `prod` branch survives untouched, but the tool must not add any mpb_ pipeline
@@ -546,19 +546,19 @@ test('buildConfig with empty/partial lineage still emits valid single-BU sources
     (n) => n.startsWith('mpb_deployment-uat-') && n.endsWith('-source') && !n.includes('-parent-'),
   );
   assert.equal(uatSourceNames.length, 2, 'index fallback still splits a multi-BU source hop');
-  // Content check: the index fallback pairs QA→UAT source→target 1:1 in BU order (EUN_QA→EUN_UAT,
-  // EUS_QA→EUS_UAT), not just the right COUNT. Guards a silent mis-pairing regression in the fallback.
-  assert.deepEqual(out.marketList['mpb_deployment-uat-EUN_QA-source'], {
-    'ssjs/EUN_QA': 'mpb_QA_EUN_QA',
+  // Content check: the index fallback pairs QA→UAT source→target 1:1 in BU order (North_QA→North_UAT,
+  // South_QA→South_UAT), not just the right COUNT. Guards a silent mis-pairing regression in the fallback.
+  assert.deepEqual(out.marketList['mpb_deployment-uat-North_QA-source'], {
+    'ssjs/North_QA': 'mpb_QA_North_QA',
   });
-  assert.deepEqual(out.marketList['mpb_deployment-uat-EUN_QA-target'], {
-    'ssjs/EUN_UAT': 'mpb_UAT_EUN_UAT',
+  assert.deepEqual(out.marketList['mpb_deployment-uat-North_QA-target'], {
+    'ssjs/North_UAT': 'mpb_UAT_North_UAT',
   });
-  assert.deepEqual(out.marketList['mpb_deployment-uat-EUS_QA-source'], {
-    'ssjs/EUS_QA': 'mpb_QA_EUS_QA',
+  assert.deepEqual(out.marketList['mpb_deployment-uat-South_QA-source'], {
+    'ssjs/South_QA': 'mpb_QA_South_QA',
   });
-  assert.deepEqual(out.marketList['mpb_deployment-uat-EUS_QA-target'], {
-    'ssjs/EUS_UAT': 'mpb_UAT_EUS_UAT',
+  assert.deepEqual(out.marketList['mpb_deployment-uat-South_QA-target'], {
+    'ssjs/South_UAT': 'mpb_UAT_South_UAT',
   });
 });
 
@@ -585,8 +585,8 @@ test('buildConfig does not mutate the caller config', () => {
 });
 
 test('buildConfig keeps BOTH pipelines when two source BUs slug-collide (no silent drop)', () => {
-  // `EUN-QA` and `EUN_QA` are DISTINCT BUs that both slug() to `EUN_QA`. Before the fix they produced
-  // the same mpb_deployment-uat-EUN_QA-source/-target names, so the second group OVERWROTE the first
+  // `North-QA` and `North_QA` are DISTINCT BUs that both slug() to `North_QA`. Before the fix they produced
+  // the same mpb_deployment-uat-North_QA-source/-target names, so the second group OVERWROTE the first
   // in marketList AND branchMap — one whole source→target pipeline (and its target BU) vanished.
   const config = { credentials: { ssjs: {} } };
   const state = {
@@ -594,9 +594,9 @@ test('buildConfig keeps BOTH pipelines when two source BUs slug-collide (no sile
     multiCred: false,
     envOrder: ['QA', 'UAT'],
     // Two upstream BUs differing only by punctuation → identical slug.
-    envBUs: { QA: ['EUN-QA', 'EUN_QA'], UAT: ['EUN_UAT', 'EUS_UAT'] },
+    envBUs: { QA: ['North-QA', 'North_QA'], UAT: ['North_UAT', 'South_UAT'] },
     // Distinct downstream target per source via explicit lineage.
-    lineage: { EUN_UAT: 'EUN-QA', EUS_UAT: 'EUN_QA' },
+    lineage: { North_UAT: 'North-QA', South_UAT: 'North_QA' },
     separator: '_',
     suffixes: {},
     prodBUs: [],
@@ -610,7 +610,7 @@ test('buildConfig keeps BOTH pipelines when two source BUs slug-collide (no sile
     .toSorted((a, b) => a.localeCompare(b));
   assert.deepEqual(
     sourceNames,
-    ['mpb_deployment-uat-EUN_QA-2-source', 'mpb_deployment-uat-EUN_QA-source'],
+    ['mpb_deployment-uat-North_QA-2-source', 'mpb_deployment-uat-North_QA-source'],
     'a slug collision disambiguates the second pair rather than overwriting the first',
   );
 
@@ -622,33 +622,36 @@ test('buildConfig keeps BOTH pipelines when two source BUs slug-collide (no sile
     sourceBUReferences.push(keys[0]);
   }
   assert.equal(sourceBUReferences.length, 2, 'exactly two 1-BU source marketLists');
-  assert.ok(sourceBUReferences.includes('ssjs/EUN-QA'), 'the EUN-QA source BU survives');
-  assert.ok(sourceBUReferences.includes('ssjs/EUN_QA'), 'the EUN_QA source BU survives');
+  assert.ok(sourceBUReferences.includes('ssjs/North-QA'), 'the North-QA source BU survives');
+  assert.ok(sourceBUReferences.includes('ssjs/North_QA'), 'the North_QA source BU survives');
 
   // Both pairs are nested in the branch map (nothing was clobbered there either).
   const branchMap = out.options.deployment.branchSourceTargetMapping.uat;
-  assert.equal(branchMap['mpb_deployment-uat-EUN_QA-source'], 'mpb_deployment-uat-EUN_QA-target');
   assert.equal(
-    branchMap['mpb_deployment-uat-EUN_QA-2-source'],
-    'mpb_deployment-uat-EUN_QA-2-target',
+    branchMap['mpb_deployment-uat-North_QA-source'],
+    'mpb_deployment-uat-North_QA-target',
+  );
+  assert.equal(
+    branchMap['mpb_deployment-uat-North_QA-2-source'],
+    'mpb_deployment-uat-North_QA-2-target',
   );
 
-  // NO target BU was dropped: the two targets (EUN_UAT, EUS_UAT) are each covered exactly once.
+  // NO target BU was dropped: the two targets (North_UAT, South_UAT) are each covered exactly once.
   const coveredTargets = sourceNames
     .flatMap((name) => Object.keys(out.marketList[branchMap[name]]))
     .filter((k) => k !== 'filter')
     .toSorted((a, b) => a.localeCompare(b));
   assert.deepEqual(
     coveredTargets,
-    ['ssjs/EUN_UAT', 'ssjs/EUS_UAT'],
+    ['ssjs/North_UAT', 'ssjs/South_UAT'],
     'every target BU is still covered — none was silently dropped',
   );
 
   // The disambiguated market name in the source marketList VALUE agrees with a real markets KEY.
-  assert.deepEqual(out.markets['mpb_QA_EUN_QA_2'], { suffix: '_QA' });
+  assert.deepEqual(out.markets['mpb_QA_North_QA_2'], { suffix: '_QA' });
   assert.equal(
-    out.marketList['mpb_deployment-uat-EUN_QA-2-source']['ssjs/EUN_QA'],
-    'mpb_QA_EUN_QA_2',
+    out.marketList['mpb_deployment-uat-North_QA-2-source']['ssjs/North_QA'],
+    'mpb_QA_North_QA_2',
     'the source marketList value references the disambiguated market key (internally consistent)',
   );
 
@@ -670,20 +673,20 @@ test('buildConfig on the gold config splits QA→UAT into 3 single-BU sources (c
         n.startsWith('mpb_deployment-uat-') && n.endsWith('-source') && !n.includes('-parent-'),
     )
     .toSorted((a, b) => a.localeCompare(b));
-  // QA holds three BUs (EUN_QA, EUS_QA, QA_Regional) → three per-source pipelines.
+  // QA holds three BUs (North_QA, South_QA, QA_Hub) → three per-source pipelines.
   assert.deepEqual(uatSourceNames, [
-    'mpb_deployment-uat-EUN_QA-source',
-    'mpb_deployment-uat-EUS_QA-source',
-    'mpb_deployment-uat-QA_Regional-source',
+    'mpb_deployment-uat-North_QA-source',
+    'mpb_deployment-uat-QA_Hub-source',
+    'mpb_deployment-uat-South_QA-source',
   ]);
   // Each source marketList maps exactly one BU (mcdev createDeltaPkg requirement).
   for (const name of uatSourceNames) {
     const keys = Object.keys(out.marketList[name]).filter((k) => k !== 'filter');
     assert.equal(keys.length, 1, `${name} must map exactly one BU`);
   }
-  // The exact regional source name resolves to the single QA_Regional BU.
-  assert.deepEqual(out.marketList['mpb_deployment-uat-QA_Regional-source'], {
-    'R1/QA_Regional': 'mpb_QA_QA_Regional',
+  // The exact regional source name resolves to the single QA_Hub BU.
+  assert.deepEqual(out.marketList['mpb_deployment-uat-QA_Hub-source'], {
+    'MC1/QA_Hub': 'mpb_QA_QA_Hub',
   });
 });
 
@@ -694,58 +697,58 @@ test('buildConfig on the gold config emits one parent pair per lineage group whe
 
   // QA→UAT: three child groups → three parent source MLs, each ends-only on that BU's suffix.
   const uatParentSources = [
-    'mpb_deployment-uat-EUN_QA-parent-source',
-    'mpb_deployment-uat-EUS_QA-parent-source',
-    'mpb_deployment-uat-QA_Regional-parent-source',
+    'mpb_deployment-uat-North_QA-parent-source',
+    'mpb_deployment-uat-South_QA-parent-source',
+    'mpb_deployment-uat-QA_Hub-parent-source',
   ];
   for (const name of uatParentSources) {
     const keys = Object.keys(out.marketList[name] || {}).filter((k) => k !== 'filter');
     assert.equal(keys.length, 1, `${name} must map exactly one _ParentBU_`);
   }
   assert.deepEqual(
-    out.marketList['mpb_deployment-uat-EUN_QA-parent-source'].filter.include.key['*'],
+    out.marketList['mpb_deployment-uat-North_QA-parent-source'].filter.include.key['*'],
     ['%[_]QAN', '%[_]QAN[_][_]s%'],
   );
   assert.deepEqual(
-    out.marketList['mpb_deployment-uat-EUS_QA-parent-source'].filter.include.key['*'],
+    out.marketList['mpb_deployment-uat-South_QA-parent-source'].filter.include.key['*'],
     ['%[_]QAS', '%[_]QAS[_][_]s%'],
   );
   assert.deepEqual(
-    out.marketList['mpb_deployment-uat-QA_Regional-parent-source'].filter.include.key['*'],
+    out.marketList['mpb_deployment-uat-QA_Hub-parent-source'].filter.include.key['*'],
     ['%[_]QAR', '%[_]QAR[_][_]s%'],
   );
   assert.equal(
-    out.marketList['mpb_deployment-uat-EUN_QA-parent-target']['R1/_ParentBU_'],
-    'mpb_UAT_EUN_UAT',
+    out.marketList['mpb_deployment-uat-North_QA-parent-target']['MC1/_ParentBU_'],
+    'mpb_UAT_North_UAT',
   );
   assert.equal(
-    out.marketList['mpb_deployment-uat-EUS_QA-parent-target']['R1/_ParentBU_'],
-    'mpb_UAT_EUS_UAT',
+    out.marketList['mpb_deployment-uat-South_QA-parent-target']['MC1/_ParentBU_'],
+    'mpb_UAT_South_UAT',
   );
   assert.equal(
-    out.marketList['mpb_deployment-uat-QA_Regional-parent-target']['R1/_ParentBU_'],
-    'mpb_UAT_UAT_Regional',
+    out.marketList['mpb_deployment-uat-QA_Hub-parent-target']['MC1/_ParentBU_'],
+    'mpb_UAT_UAT_Hub',
   );
 
   // SIT→QA: SIT fans out to two QA BUs → parent target is an array of 2; regional is 1:1 string.
   const sitParentTarget = out.marketList['mpb_deployment-qa-SIT-parent-target'];
-  assert.deepEqual(sitParentTarget['R1/_ParentBU_'], ['mpb_QA_EUN_QA', 'mpb_QA_EUS_QA']);
+  assert.deepEqual(sitParentTarget['MC1/_ParentBU_'], ['mpb_QA_North_QA', 'mpb_QA_South_QA']);
   assert.equal(
-    out.marketList['mpb_deployment-qa-SIT_Regional-parent-target']['R1/_ParentBU_'],
-    'mpb_QA_QA_Regional',
+    out.marketList['mpb_deployment-qa-SIT_Hub-parent-target']['MC1/_ParentBU_'],
+    'mpb_QA_QA_Hub',
   );
   assert.deepEqual(out.marketList['mpb_deployment-qa-SIT-parent-source'].filter.include.key['*'], [
     '%[_]SIT',
     '%[_]SIT[_][_]s%',
   ]);
   assert.deepEqual(
-    out.marketList['mpb_deployment-qa-SIT_Regional-parent-source'].filter.include.key['*'],
+    out.marketList['mpb_deployment-qa-SIT_Hub-parent-source'].filter.include.key['*'],
     ['%[_]SITR', '%[_]SITR[_][_]s%'],
   );
 });
 
 /**
- * Wizard state matching the user's gold-like hop examples (DEV+Regional, SIT fan-out, QA 1:1).
+ * Wizard state matching the user's gold-like hop examples (DEV+Hub, SIT fan-out, QA 1:1).
  *
  * @returns {object} wizard state
  */
@@ -755,50 +758,66 @@ function abcWizardState() {
     multiCred: false,
     envOrder: ['DEV', 'SIT', 'QA', 'UAT', 'Prod'],
     envBUs: {
-      DEV: ['DEV', 'DEV_Regional'],
-      SIT: ['SIT', 'SIT_Regional'],
-      QA: ['EUN_QA', 'EUS_QA', 'QA_Regional'],
-      UAT: ['EUN_UAT', 'EUS_UAT', 'UAT_Regional'],
-      Prod: ['BrandX_EUN', 'BrandY_EUN', 'BrandX_EUS', 'NL_RS', 'NL_TT', 'EMEA_RS', 'EMEA_TT'],
+      DEV: ['DEV', 'DEV_Hub'],
+      SIT: ['SIT', 'SIT_Hub'],
+      QA: ['North_QA', 'South_QA', 'QA_Hub'],
+      UAT: ['North_UAT', 'South_UAT', 'UAT_Hub'],
+      Prod: [
+        'BrandX_North',
+        'BrandY_North',
+        'BrandX_South',
+        'LCL_BX',
+        'LCL_BY',
+        'INTL_BX',
+        'INTL_BY',
+      ],
     },
     lineage: {
       SIT: 'DEV',
-      SIT_Regional: 'DEV_Regional',
-      EUN_QA: 'SIT',
-      EUS_QA: 'SIT',
-      QA_Regional: 'SIT_Regional',
-      EUN_UAT: 'EUN_QA',
-      EUS_UAT: 'EUS_QA',
-      UAT_Regional: 'QA_Regional',
-      BrandX_EUN: 'EUN_UAT',
-      BrandY_EUN: 'EUN_UAT',
-      BrandX_EUS: 'EUS_UAT',
-      NL_RS: 'UAT_Regional',
-      NL_TT: 'UAT_Regional',
-      EMEA_RS: 'UAT_Regional',
-      EMEA_TT: 'UAT_Regional',
+      SIT_Hub: 'DEV_Hub',
+      North_QA: 'SIT',
+      South_QA: 'SIT',
+      QA_Hub: 'SIT_Hub',
+      North_UAT: 'North_QA',
+      South_UAT: 'South_QA',
+      UAT_Hub: 'QA_Hub',
+      BrandX_North: 'North_UAT',
+      BrandY_North: 'North_UAT',
+      BrandX_South: 'South_UAT',
+      LCL_BX: 'UAT_Hub',
+      LCL_BY: 'UAT_Hub',
+      INTL_BX: 'UAT_Hub',
+      INTL_BY: 'UAT_Hub',
     },
     separator: '_',
     suffixes: {
       DEV: '_DEV',
-      DEV_Regional: '_RDEV',
+      DEV_Hub: '_RDEV',
       SIT: '_SIT',
-      SIT_Regional: '_RSIT',
-      EUN_QA: '_QA',
-      EUS_QA: '_QAS',
-      QA_Regional: '_RQA',
-      EUN_UAT: '_UAT',
-      EUS_UAT: '_UAS',
-      UAT_Regional: '_RUAT',
-      BrandX_EUN: '_RS',
-      BrandY_EUN: '_TT',
-      BrandX_EUS: '_RSS',
-      NL_RS: '_NL_RS',
-      NL_TT: '_NL_TT',
-      EMEA_RS: '_ERS',
-      EMEA_TT: '_ETT',
+      SIT_Hub: '_RSIT',
+      North_QA: '_QA',
+      South_QA: '_QAS',
+      QA_Hub: '_RQA',
+      North_UAT: '_UAT',
+      South_UAT: '_UAS',
+      UAT_Hub: '_RUAT',
+      BrandX_North: '_BX',
+      BrandY_North: '_BY',
+      BrandX_South: '_BXS',
+      LCL_BX: '_LCL_BX',
+      LCL_BY: '_LCL_BY',
+      INTL_BX: '_IBX',
+      INTL_BY: '_IBY',
     },
-    prodBUs: ['BrandX_EUN', 'BrandY_EUN', 'BrandX_EUS', 'NL_RS', 'NL_TT', 'EMEA_RS', 'EMEA_TT'],
+    prodBUs: [
+      'BrandX_North',
+      'BrandY_North',
+      'BrandX_South',
+      'LCL_BX',
+      'LCL_BY',
+      'INTL_BX',
+      'INTL_BY',
+    ],
     sharedDEs: true,
   };
 }
@@ -809,15 +828,15 @@ test('buildConfig parent pairs mirror child lineage groups (A/B/C hop shape)', (
 
   // A) DEV→SIT — two parent pairs, each banding on that source BU's suffix.
   const sitDevelopment = out.marketList['mpb_deployment-sit-DEV-parent-source'];
-  const sitReg = out.marketList['mpb_deployment-sit-DEV_Regional-parent-source'];
+  const sitReg = out.marketList['mpb_deployment-sit-DEV_Hub-parent-source'];
   assert.deepEqual(sitDevelopment.filter.include.key['*'], ['%[_]DEV', '%[_]DEV[_][_]s%']);
   assert.equal(sitDevelopment[parentKey], 'mpb_DEV_DEV');
   assert.equal(out.marketList['mpb_deployment-sit-DEV-parent-target'][parentKey], 'mpb_SIT_SIT');
   assert.deepEqual(sitReg.filter.include.key['*'], ['%[_]RDEV', '%[_]RDEV[_][_]s%']);
-  assert.equal(sitReg[parentKey], 'mpb_DEV_DEV_Regional');
+  assert.equal(sitReg[parentKey], 'mpb_DEV_DEV_Hub');
   assert.equal(
-    out.marketList['mpb_deployment-sit-DEV_Regional-parent-target'][parentKey],
-    'mpb_SIT_SIT_Regional',
+    out.marketList['mpb_deployment-sit-DEV_Hub-parent-target'][parentKey],
+    'mpb_SIT_SIT_Hub',
   );
 
   // B) SIT→QA — SIT fans out to two QA BUs (array); regional is 1:1 string.
@@ -825,56 +844,56 @@ test('buildConfig parent pairs mirror child lineage groups (A/B/C hop shape)', (
   assert.deepEqual(qaSit.filter.include.key['*'], ['%[_]SIT', '%[_]SIT[_][_]s%']);
   assert.equal(qaSit[parentKey], 'mpb_SIT_SIT');
   assert.deepEqual(out.marketList['mpb_deployment-qa-SIT-parent-target'][parentKey], [
-    'mpb_QA_EUN_QA',
-    'mpb_QA_EUS_QA',
+    'mpb_QA_North_QA',
+    'mpb_QA_South_QA',
   ]);
-  const qaReg = out.marketList['mpb_deployment-qa-SIT_Regional-parent-source'];
+  const qaReg = out.marketList['mpb_deployment-qa-SIT_Hub-parent-source'];
   assert.deepEqual(qaReg.filter.include.key['*'], ['%[_]RSIT', '%[_]RSIT[_][_]s%']);
   assert.equal(
-    out.marketList['mpb_deployment-qa-SIT_Regional-parent-target'][parentKey],
-    'mpb_QA_QA_Regional',
+    out.marketList['mpb_deployment-qa-SIT_Hub-parent-target'][parentKey],
+    'mpb_QA_QA_Hub',
   );
 
   // C) QA→UAT — three 1:1 parent pairs.
   assert.deepEqual(
-    out.marketList['mpb_deployment-uat-EUN_QA-parent-source'].filter.include.key['*'],
+    out.marketList['mpb_deployment-uat-North_QA-parent-source'].filter.include.key['*'],
     ['%[_]QA', '%[_]QA[_][_]s%'],
   );
   assert.equal(
-    out.marketList['mpb_deployment-uat-EUN_QA-parent-target'][parentKey],
-    'mpb_UAT_EUN_UAT',
+    out.marketList['mpb_deployment-uat-North_QA-parent-target'][parentKey],
+    'mpb_UAT_North_UAT',
   );
   assert.deepEqual(
-    out.marketList['mpb_deployment-uat-EUS_QA-parent-source'].filter.include.key['*'],
+    out.marketList['mpb_deployment-uat-South_QA-parent-source'].filter.include.key['*'],
     ['%[_]QAS', '%[_]QAS[_][_]s%'],
   );
   assert.equal(
-    out.marketList['mpb_deployment-uat-EUS_QA-parent-target'][parentKey],
-    'mpb_UAT_EUS_UAT',
+    out.marketList['mpb_deployment-uat-South_QA-parent-target'][parentKey],
+    'mpb_UAT_South_UAT',
   );
   assert.deepEqual(
-    out.marketList['mpb_deployment-uat-QA_Regional-parent-source'].filter.include.key['*'],
+    out.marketList['mpb_deployment-uat-QA_Hub-parent-source'].filter.include.key['*'],
     ['%[_]RQA', '%[_]RQA[_][_]s%'],
   );
   assert.equal(
-    out.marketList['mpb_deployment-uat-QA_Regional-parent-target'][parentKey],
-    'mpb_UAT_UAT_Regional',
+    out.marketList['mpb_deployment-uat-QA_Hub-parent-target'][parentKey],
+    'mpb_UAT_UAT_Hub',
   );
 
   // UAT→PROD mirrors child groups: 2-market array, string, 4-market array.
-  assert.deepEqual(out.marketList['mpb_deployment-prod-EUN_UAT-parent-target'][parentKey], [
-    'mpb_Prod_BrandX_EUN',
-    'mpb_Prod_BrandY_EUN',
+  assert.deepEqual(out.marketList['mpb_deployment-prod-North_UAT-parent-target'][parentKey], [
+    'mpb_Prod_BrandX_North',
+    'mpb_Prod_BrandY_North',
   ]);
   assert.equal(
-    out.marketList['mpb_deployment-prod-EUS_UAT-parent-target'][parentKey],
-    'mpb_Prod_BrandX_EUS',
+    out.marketList['mpb_deployment-prod-South_UAT-parent-target'][parentKey],
+    'mpb_Prod_BrandX_South',
   );
-  assert.deepEqual(out.marketList['mpb_deployment-prod-UAT_Regional-parent-target'][parentKey], [
-    'mpb_Prod_NL_RS',
-    'mpb_Prod_NL_TT',
-    'mpb_Prod_EMEA_RS',
-    'mpb_Prod_EMEA_TT',
+  assert.deepEqual(out.marketList['mpb_deployment-prod-UAT_Hub-parent-target'][parentKey], [
+    'mpb_Prod_LCL_BX',
+    'mpb_Prod_LCL_BY',
+    'mpb_Prod_INTL_BX',
+    'mpb_Prod_INTL_BY',
   ]);
 
   // Hotfix stays child-only: no parent-BU hotfix pair.
@@ -910,7 +929,7 @@ function sampleValidationsState() {
       'sendableDeRetention',
     ],
     prodMap: { DEV: false, PROD_N: true },
-    mids: [510007949, 510008586],
+    mids: [900007949, 900008586],
     prefixBlacklist: { QA_N: ['acme_', 'demo_'], PROD_N: [] },
     retention: {
       c__retentionPolicy: 'individialRecords',
@@ -977,7 +996,7 @@ test('buildValidations wires filterText dev-BU exemption to the real dev BU name
 test('buildValidations carries no client brand names or the sample client MID', () => {
   const source = buildValidations(sampleValidationsState()).toLowerCase();
   // the sample .mcdev-validations.js client MID must never appear
-  assert.ok(!source.includes('510004860'));
+  assert.ok(!source.includes('900004860'));
   // no client brand names from the sample repo
   for (const brand of ['brandx', 'brandy']) {
     assert.ok(!source.includes(brand), `emitted source must not contain "${brand}"`);
@@ -1313,7 +1332,7 @@ test('autoBranchFromEnvName lower-cases, trims and dashes spaces/odd chars', () 
   assert.equal(auto('Prod'), 'prod');
   assert.equal(auto('  UAT  '), 'uat', 'leading/trailing whitespace is trimmed');
   assert.equal(auto('Pre Prod'), 'pre-prod', 'a space becomes a single dash');
-  assert.equal(auto('QA / EUN'), 'qa-eun', 'runs of non-alnum collapse to one dash');
+  assert.equal(auto('QA / North'), 'qa-north', 'runs of non-alnum collapse to one dash');
   assert.equal(auto('__Dev__'), 'dev', 'leading/trailing dashes are stripped');
   assert.equal(auto(''), '', 'an empty name yields an empty slug');
   // Mirrors the config builder's branchKey() so the auto-filled UI value and the fallback agree.
@@ -1603,10 +1622,10 @@ test('canProceed("suffixes") flips to false when a keystroke makes two BUs share
     version: 1,
     multiCred: false,
     envOrder: ['DEV', 'QA'],
-    envBUs: { DEV: ['DEV'], QA: ['EUN_QA', 'EUS_QA'] },
+    envBUs: { DEV: ['DEV'], QA: ['North_QA', 'South_QA'] },
     lineage: {},
     separator: '_',
-    suffixes: { DEV: '_DEV', EUN_QA: '_QAN', EUS_QA: '_QAS' },
+    suffixes: { DEV: '_DEV', North_QA: '_QAN', South_QA: '_QAS' },
     prodBUs: [],
     selectedRules: [],
     prefixBlacklist: {},
@@ -1615,10 +1634,10 @@ test('canProceed("suffixes") flips to false when a keystroke makes two BUs share
   };
   // Distinct suffixes → the step passes its gate.
   assert.equal(controller.canProceed('suffixes').ok, true, 'distinct suffixes proceed');
-  // Simulate the suffix input handler storing a duplicate value (EUS_QA typed to match EUN_QA).
+  // Simulate the suffix input handler storing a duplicate value (South_QA typed to match North_QA).
   controller.state.wizardState.suffixes = {
     ...controller.state.wizardState.suffixes,
-    EUS_QA: '_QAN',
+    South_QA: '_QAN',
   };
   assert.equal(
     controller.canProceed('suffixes').ok,
@@ -1628,7 +1647,7 @@ test('canProceed("suffixes") flips to false when a keystroke makes two BUs share
   // Simulate clearing the required suffix entirely.
   controller.state.wizardState.suffixes = {
     ...controller.state.wizardState.suffixes,
-    EUS_QA: '_',
+    South_QA: '_',
   };
   assert.equal(
     controller.canProceed('suffixes').ok,
@@ -1638,7 +1657,7 @@ test('canProceed("suffixes") flips to false when a keystroke makes two BUs share
   // Simulate fixing it back to a distinct value → gate re-enables.
   controller.state.wizardState.suffixes = {
     ...controller.state.wizardState.suffixes,
-    EUS_QA: '_QAS',
+    South_QA: '_QAS',
   };
   assert.equal(controller.canProceed('suffixes').ok, true, 'a fixed suffix re-enables proceeding');
 });
@@ -1724,7 +1743,7 @@ test('full-pipeline visibleSteps drops the removed standalone env-names step', (
     multiCred: false,
     // Multi-BU env keeps the lineage step visible so we see the full ordered list.
     envOrder: ['DEV', 'QA'],
-    envBUs: { DEV: ['DEV'], QA: ['EUN_QA', 'EUS_QA'] },
+    envBUs: { DEV: ['DEV'], QA: ['North_QA', 'South_QA'] },
     lineage: {},
     separator: '_',
     suffixes: {},
@@ -1760,10 +1779,10 @@ test('parentBandNodes is empty when sharedDEs is off and lists assigned BUs with
     version: 1,
     multiCred: false,
     envOrder: ['DEV', 'QA'],
-    envBUs: { DEV: ['DEV'], QA: ['EUN_QA', 'EUS_QA'] },
-    lineage: { EUN_QA: 'DEV', EUS_QA: 'DEV' },
+    envBUs: { DEV: ['DEV'], QA: ['North_QA', 'South_QA'] },
+    lineage: { North_QA: 'DEV', South_QA: 'DEV' },
     separator: '_',
-    suffixes: { DEV: '_DEV', EUN_QA: '_QAN', EUS_QA: '_QAS' },
+    suffixes: { DEV: '_DEV', North_QA: '_QAN', South_QA: '_QAS' },
     prodBUs: [],
     selectedRules: [],
     prefixBlacklist: {},
@@ -1777,8 +1796,8 @@ test('parentBandNodes is empty when sharedDEs is off and lists assigned BUs with
     {
       environment: 'QA',
       nodes: [
-        { reference: 'EUN_QA', suffix: '_QAN' },
-        { reference: 'EUS_QA', suffix: '_QAS' },
+        { reference: 'North_QA', suffix: '_QAN' },
+        { reference: 'South_QA', suffix: '_QAS' },
       ],
     },
   ]);
@@ -1799,19 +1818,19 @@ test('setSharedDEs flips wizardState.sharedDEs', () => {
 });
 
 test('unusedLineageBUs flags assigned BUs that are neither source nor target', () => {
-  // Screenshot fixture: DEV is assigned but nothing deploys from it; DEV_Regional fans out to
-  // SIT + SIT_Regional, so it is used as a source. SIT / SIT_Regional are used as targets.
+  // Screenshot fixture: DEV is assigned but nothing deploys from it; DEV_Hub fans out to
+  // SIT + SIT_Hub, so it is used as a source. SIT / SIT_Hub are used as targets.
   const environmentBUs = {
-    DEV: ['DEV', 'DEV_Regional'],
-    SIT: ['SIT', 'SIT_Regional'],
+    DEV: ['DEV', 'DEV_Hub'],
+    SIT: ['SIT', 'SIT_Hub'],
   };
   const lineage = {
-    SIT: 'DEV_Regional',
-    SIT_Regional: 'DEV_Regional',
+    SIT: 'DEV_Hub',
+    SIT_Hub: 'DEV_Hub',
   };
   const unused = controller.unusedLineageBUs(environmentBUs, lineage);
   assert.deepEqual(unused, ['DEV'], 'DEV is assigned but unused in the lineage');
-  assert.ok(!unused.includes('DEV_Regional'), 'DEV_Regional is used as a source');
+  assert.ok(!unused.includes('DEV_Hub'), 'DEV_Hub is used as a source');
   assert.equal(
     controller.unusedLineageNoteText(unused),
     'DEV is not linked in the lineage, so it will not appear in generated pipelines.',
@@ -1840,11 +1859,11 @@ test('skipped lineage leaves wizardState.lineage empty; buildConfig still emits 
     version: 1,
     multiCred: false,
     envOrder: ['DEV', 'SIT', 'Prod'],
-    envBUs: { DEV: ['DEV'], SIT: ['SIT'], Prod: ['BrandX_EUN'] },
+    envBUs: { DEV: ['DEV'], SIT: ['SIT'], Prod: ['BrandX_North'] },
     lineage: {},
     separator: '_',
-    suffixes: { DEV: '_DEV', SIT: '_SIT', BrandX_EUN: '_RSN' },
-    prodBUs: ['BrandX_EUN'],
+    suffixes: { DEV: '_DEV', SIT: '_SIT', BrandX_North: '_RSN' },
+    prodBUs: ['BrandX_North'],
     selectedRules: [],
     prefixBlacklist: {},
     retention: {},
@@ -1869,7 +1888,7 @@ test('skipped lineage leaves wizardState.lineage empty; buildConfig still emits 
   assert.deepEqual(out.marketList['mpb_deployment-sit-target'], { 'ssjs/SIT': 'mpb_SIT' });
   assert.deepEqual(out.marketList['mpb_deployment-prod-source'], { 'ssjs/SIT': 'mpb_SIT' });
   assert.deepEqual(out.marketList['mpb_deployment-prod-target'], {
-    'ssjs/BrandX_EUN': 'mpb_Prod',
+    'ssjs/BrandX_North': 'mpb_Prod',
   });
 });
 
@@ -1879,31 +1898,31 @@ test('skipped lineage: buildConfig same-index fallback hops with empty lineage',
     version: 1,
     multiCred: false,
     envOrder: ['QA', 'UAT'],
-    envBUs: { QA: ['EUN_QA', 'EUS_QA'], UAT: ['EUN_UAT', 'EUS_UAT'] },
+    envBUs: { QA: ['North_QA', 'South_QA'], UAT: ['North_UAT', 'South_UAT'] },
     lineage: {},
     separator: '_',
     suffixes: {
-      EUN_QA: '_QAN',
-      EUS_QA: '_QAS',
-      EUN_UAT: '_UATN',
-      EUS_UAT: '_UATS',
+      North_QA: '_QAN',
+      South_QA: '_QAS',
+      North_UAT: '_UATN',
+      South_UAT: '_UATS',
     },
     prodBUs: [],
     sharedDEs: false,
   };
   const out = buildConfig(state, sampleConfig);
   assert.deepEqual(state.lineage, {}, 'the caller lineage object is not filled');
-  assert.deepEqual(out.marketList['mpb_deployment-uat-EUN_QA-source'], {
-    'ssjs/EUN_QA': 'mpb_QA_EUN_QA',
+  assert.deepEqual(out.marketList['mpb_deployment-uat-North_QA-source'], {
+    'ssjs/North_QA': 'mpb_QA_North_QA',
   });
-  assert.deepEqual(out.marketList['mpb_deployment-uat-EUN_QA-target'], {
-    'ssjs/EUN_UAT': 'mpb_UAT_EUN_UAT',
+  assert.deepEqual(out.marketList['mpb_deployment-uat-North_QA-target'], {
+    'ssjs/North_UAT': 'mpb_UAT_North_UAT',
   });
-  assert.deepEqual(out.marketList['mpb_deployment-uat-EUS_QA-source'], {
-    'ssjs/EUS_QA': 'mpb_QA_EUS_QA',
+  assert.deepEqual(out.marketList['mpb_deployment-uat-South_QA-source'], {
+    'ssjs/South_QA': 'mpb_QA_South_QA',
   });
-  assert.deepEqual(out.marketList['mpb_deployment-uat-EUS_QA-target'], {
-    'ssjs/EUS_UAT': 'mpb_UAT_EUS_UAT',
+  assert.deepEqual(out.marketList['mpb_deployment-uat-South_QA-target'], {
+    'ssjs/South_UAT': 'mpb_UAT_South_UAT',
   });
 });
 
@@ -1913,8 +1932,8 @@ test('canProceed("lineage") stays ok when a source BU is unused', () => {
     version: 1,
     multiCred: false,
     envOrder: ['DEV', 'SIT'],
-    envBUs: { DEV: ['DEV', 'DEV_Regional'], SIT: ['SIT', 'SIT_Regional'] },
-    lineage: { SIT: 'DEV_Regional', SIT_Regional: 'DEV_Regional' },
+    envBUs: { DEV: ['DEV', 'DEV_Hub'], SIT: ['SIT', 'SIT_Hub'] },
+    lineage: { SIT: 'DEV_Hub', SIT_Hub: 'DEV_Hub' },
     separator: '_',
     suffixes: {},
     prodBUs: [],
@@ -1936,9 +1955,9 @@ test('canProceed("lineage") hard-fails when a child has no upstream mapping', ()
     version: 1,
     multiCred: false,
     envOrder: ['DEV', 'SIT'],
-    envBUs: { DEV: ['DEV', 'DEV_Regional'], SIT: ['SIT', 'SIT_Regional'] },
-    // SIT is mapped; SIT_Regional is a child with no parent — that must block Next.
-    lineage: { SIT: 'DEV_Regional' },
+    envBUs: { DEV: ['DEV', 'DEV_Hub'], SIT: ['SIT', 'SIT_Hub'] },
+    // SIT is mapped; SIT_Hub is a child with no parent — that must block Next.
+    lineage: { SIT: 'DEV_Hub' },
     separator: '_',
     suffixes: {},
     prodBUs: [],
@@ -1951,8 +1970,8 @@ test('canProceed("lineage") hard-fails when a child has no upstream mapping', ()
   assert.equal(blocked.ok, false, 'an unlinked child BU must block Next');
   assert.match(blocked.reason, /upstream/i);
   controller.state.wizardState.lineage = {
-    SIT: 'DEV_Regional',
-    SIT_Regional: 'DEV_Regional',
+    SIT: 'DEV_Hub',
+    SIT_Hub: 'DEV_Hub',
   };
   assert.equal(
     controller.canProceed('lineage').ok,
@@ -2119,10 +2138,10 @@ test('isDiagramDrawable offers a two-env graph without prod-confirm and rejects 
 
   // Multi-BU env with no lineage mapping: lineage is not skippable and canProceed('lineage') fails.
   controller.state.wizardState.envOrder = ['DEV', 'QA'];
-  controller.state.wizardState.envBUs = { DEV: ['DEV'], QA: ['SIT', 'EUN_QA'] };
+  controller.state.wizardState.envBUs = { DEV: ['DEV'], QA: ['SIT', 'North_QA'] };
   controller.state.wizardState.lineage = {};
   assert.equal(controller.isDiagramDrawable(), false, 'unlinked multi-BU lineage is not drawable');
-  controller.state.wizardState.lineage = { SIT: 'DEV', EUN_QA: 'DEV' };
+  controller.state.wizardState.lineage = { SIT: 'DEV', North_QA: 'DEV' };
   assert.equal(
     controller.isDiagramDrawable(),
     true,
@@ -3880,7 +3899,7 @@ test('persisted mode round-trips: a wizard-mode save reopens into the wizard (no
       multiCred: false,
       mode: null,
       envOrder: ['DEV', 'QA'],
-      envBUs: { DEV: ['DEV'], QA: ['EUN_QA', 'EUS_QA'] },
+      envBUs: { DEV: ['DEV'], QA: ['North_QA', 'South_QA'] },
       lineage: {},
       separator: '_',
       suffixes: {},
@@ -3949,7 +3968,7 @@ test('a save with no persisted mode reopens in full-pipeline mode on the first w
           version: 1,
           multiCred: false,
           envOrder: ['DEV', 'QA'],
-          envBUs: { DEV: ['DEV'], QA: ['EUN_QA'] },
+          envBUs: { DEV: ['DEV'], QA: ['North_QA'] },
           lineage: {},
           separator: '_',
           suffixes: {},
@@ -4808,7 +4827,7 @@ function seedProductionConfirmState() {
     version: 1,
     multiCred: false,
     envOrder: ['DEV', 'Prod'],
-    envBUs: { DEV: ['DEV'], Prod: ['BrandX_EUN', 'BrandX_EUS'] },
+    envBUs: { DEV: ['DEV'], Prod: ['BrandX_North', 'BrandX_South'] },
     lineage: {},
     separator: '_',
     suffixes: {},
@@ -4826,10 +4845,10 @@ test('isEnvironmentAllProduction reflects the all/some/none states of an env’s
   // None of Prod's BUs are production yet → not all-production.
   assert.equal(isEnvironmentAllProduction('Prod'), false, 'none selected → false');
   // Only one of two → still not all-production.
-  wizardState.prodBUs = ['BrandX_EUN'];
+  wizardState.prodBUs = ['BrandX_North'];
   assert.equal(isEnvironmentAllProduction('Prod'), false, 'some-but-not-all → false');
   // Both selected → all-production.
-  wizardState.prodBUs = ['BrandX_EUN', 'BrandX_EUS'];
+  wizardState.prodBUs = ['BrandX_North', 'BrandX_South'];
   assert.equal(isEnvironmentAllProduction('Prod'), true, 'all selected → true');
   // A single-BU env: selecting its only BU makes it all-production.
   wizardState.prodBUs = ['DEV'];
@@ -4860,7 +4879,7 @@ test('setEnvironmentProduction bulk-marks then clears every BU in an env (column
   controller.setEnvironmentProduction('Prod', true);
   assert.deepEqual(
     wizardState.prodBUs.toSorted((a, b) => a.localeCompare(b)),
-    ['BrandX_EUN', 'BrandX_EUS'],
+    ['BrandX_North', 'BrandX_South'],
     'checking select-all marks all env BUs production',
   );
   assert.equal(
@@ -4885,8 +4904,8 @@ test('setEnvironmentProduction leaves other environments’ production selection
   wizardState.prodBUs = ['DEV'];
   controller.setEnvironmentProduction('Prod', true);
   assert.ok(wizardState.prodBUs.includes('DEV'), 'DEV stays production while Prod is bulk-marked');
-  assert.ok(wizardState.prodBUs.includes('BrandX_EUN'));
-  assert.ok(wizardState.prodBUs.includes('BrandX_EUS'));
+  assert.ok(wizardState.prodBUs.includes('BrandX_North'));
+  assert.ok(wizardState.prodBUs.includes('BrandX_South'));
   // Clearing Prod must not remove DEV.
   controller.setEnvironmentProduction('Prod', false);
   assert.deepEqual(wizardState.prodBUs, ['DEV'], 'clearing Prod leaves DEV production');
@@ -4896,20 +4915,20 @@ test('checking the last unchecked BU makes the env all-production (column box au
   seedProductionConfirmState();
   const wizardState = controller.state.wizardState;
   // Toggle the two Prod BUs on individually (the per-BU checkbox path).
-  controller.toggleProductionBU('BrandX_EUN', true);
+  controller.toggleProductionBU('BrandX_North', true);
   assert.equal(
     controller.isEnvironmentAllProduction('Prod', wizardState),
     false,
     'one of two on → column box not yet all-checked',
   );
-  controller.toggleProductionBU('BrandX_EUS', true);
+  controller.toggleProductionBU('BrandX_South', true);
   assert.equal(
     controller.isEnvironmentAllProduction('Prod', wizardState),
     true,
     'checking the last BU flips the column box to all-checked',
   );
   // Unchecking any one BU un-checks the column box again.
-  controller.toggleProductionBU('BrandX_EUN', false);
+  controller.toggleProductionBU('BrandX_North', false);
   assert.equal(
     controller.isEnvironmentAllProduction('Prod', wizardState),
     false,
@@ -4924,7 +4943,7 @@ test('seedProductionBUs still auto-selects the LAST environment’s BUs by defau
   controller.seedProductionBUs();
   assert.deepEqual(
     controller.state.wizardState.prodBUs.toSorted((a, b) => a.localeCompare(b)),
-    ['BrandX_EUN', 'BrandX_EUS'],
+    ['BrandX_North', 'BrandX_South'],
     'the last environment’s BUs are the default production set',
   );
   // The default therefore reports the last env as all-production.
@@ -4941,7 +4960,7 @@ test('canProceed("prod-confirm") fails when prodBUs is empty and passes with at 
   const empty = controller.canProceed('prod-confirm');
   assert.equal(empty.ok, false, 'zero production BUs cannot proceed');
   assert.match(empty.reason, /production/i);
-  controller.state.wizardState.prodBUs = ['BrandX_EUN'];
+  controller.state.wizardState.prodBUs = ['BrandX_North'];
   assert.equal(
     controller.canProceed('prod-confirm').ok,
     true,
@@ -4983,22 +5002,22 @@ test('inferWizardStateFromVanilla reconstructs the gold multi-BU pipeline', () =
     .toSorted((a, b) => a.localeCompare(b));
   const expectedBUs = [
     'DEV',
-    'DEV_Regional',
+    'DEV_Hub',
     'SIT',
-    'SIT_Regional',
-    'EUN_QA',
-    'EUS_QA',
-    'QA_Regional',
-    'EUN_UAT',
-    'EUS_UAT',
-    'UAT_Regional',
-    'BrandX_EUN',
-    'BrandX_EUS',
-    'BrandY_EUN',
-    'NL_RS',
-    'NL_TT',
-    'EMEA_RS',
-    'EMEA_TT',
+    'SIT_Hub',
+    'North_QA',
+    'South_QA',
+    'QA_Hub',
+    'North_UAT',
+    'South_UAT',
+    'UAT_Hub',
+    'BrandX_North',
+    'BrandX_South',
+    'BrandY_North',
+    'LCL_BX',
+    'LCL_BY',
+    'INTL_BX',
+    'INTL_BY',
   ].toSorted((a, b) => a.localeCompare(b));
   assert.deepEqual(allBUs, expectedBUs, 'all assignable BUs are grouped, _ParentBU_ excluded');
   assert.ok(!allBUs.includes('_ParentBU_'), '_ParentBU_ is never an assignable BU');
@@ -5017,14 +5036,14 @@ test('inferWizardStateFromVanilla reconstructs the gold multi-BU pipeline', () =
   // ── at least the DEV→SIT edge and a multi-BU hop edge are present in the lineage. ──
   assert.equal(state.lineage.SIT, 'DEV', 'DEV→SIT single-BU lineage edge present');
   assert.equal(
-    state.lineage.EUN_QA,
+    state.lineage.North_QA,
     'SIT',
-    'SIT→EUN_QA (multi-BU target hop) lineage edge present',
+    'SIT→North_QA (multi-BU target hop) lineage edge present',
   );
   assert.equal(
-    state.lineage.EUS_QA,
+    state.lineage.South_QA,
     'SIT',
-    'SIT→EUS_QA (multi-BU target hop) lineage edge present',
+    'SIT→South_QA (multi-BU target hop) lineage edge present',
   );
 
   // ── separator, sharedDEs, envBranches. ──
@@ -5072,21 +5091,21 @@ test('inferWizardStateFromVanilla → buildConfig round-trip yields valid single
 test('selectedRules / prefixBlacklist / retention survive a buildConfig → wizardStateFromConfig round-trip', () => {
   const state = sampleWizardState();
   state.selectedRules = ['keySuffix', 'noGuidKeys'];
-  state.prefixBlacklist = { 'R1/SIT': ['TEMP_', 'WIP_'] };
+  state.prefixBlacklist = { 'MC1/SIT': ['TEMP_', 'WIP_'] };
   state.retention = {
     c__retentionPolicy: 'allRecordsAndDataextension',
     DataRetentionPeriodLength: 6,
     c__dataRetentionPeriodUnitOfMeasure: 'Weeks',
     ResetRetentionPeriodOnImport: true,
     // the rule's own BU scope must ride along inside the persisted `retention` object.
-    appliesTo: ['R1/SIT'],
+    appliesTo: ['MC1/SIT'],
   };
   const out = buildConfig(state, sampleConfig);
   const block = out.options.deployment.mpb_pipeline;
   assert.deepEqual(block.selectedRules, ['keySuffix', 'noGuidKeys'], 'selectedRules persisted');
   assert.deepEqual(
     block.prefixBlacklist,
-    { 'R1/SIT': ['TEMP_', 'WIP_'] },
+    { 'MC1/SIT': ['TEMP_', 'WIP_'] },
     'prefixBlacklist persisted',
   );
   assert.deepEqual(block.retention, state.retention, 'retention persisted');
@@ -5094,7 +5113,7 @@ test('selectedRules / prefixBlacklist / retention survive a buildConfig → wiza
   assert.deepEqual(restored.selectedRules, ['keySuffix', 'noGuidKeys'], 'selectedRules restored');
   assert.deepEqual(
     restored.prefixBlacklist,
-    { 'R1/SIT': ['TEMP_', 'WIP_'] },
+    { 'MC1/SIT': ['TEMP_', 'WIP_'] },
     'prefixBlacklist restored',
   );
   assert.deepEqual(restored.retention, state.retention, 'retention restored');
@@ -5520,22 +5539,22 @@ test('inferWizardStateFromVanilla excludes both suffix and description keys', ()
 test('pipelinesByRoot / pipelineRootOf group child BUs by dev-source lineage root', () => {
   controller.state.mode = 'full';
   controller.state.wizardState = sampleWizardState();
-  // DEV chain and (added) a separate DEV_Regional chain must form two pipelines.
+  // DEV chain and (added) a separate DEV_Hub chain must form two pipelines.
   controller.state.wizardState.envBUs = {
-    DEV: ['DEV', 'DEV_Regional'],
-    SIT: ['SIT', 'SIT_Regional'],
-    QA: ['EUN_QA'],
+    DEV: ['DEV', 'DEV_Hub'],
+    SIT: ['SIT', 'SIT_Hub'],
+    QA: ['North_QA'],
   };
   controller.state.wizardState.lineage = {
     SIT: 'DEV',
-    SIT_Regional: 'DEV_Regional',
-    EUN_QA: 'SIT',
+    SIT_Hub: 'DEV_Hub',
+    North_QA: 'SIT',
   };
-  assert.equal(controller.pipelineRootOf('EUN_QA'), 'DEV');
-  assert.equal(controller.pipelineRootOf('SIT_Regional'), 'DEV_Regional');
+  assert.equal(controller.pipelineRootOf('North_QA'), 'DEV');
+  assert.equal(controller.pipelineRootOf('SIT_Hub'), 'DEV_Hub');
   const groups = controller.pipelinesByRoot();
-  assert.deepEqual(groups.get('DEV'), ['DEV', 'SIT', 'EUN_QA']);
-  assert.deepEqual(groups.get('DEV_Regional'), ['DEV_Regional', 'SIT_Regional']);
+  assert.deepEqual(groups.get('DEV'), ['DEV', 'SIT', 'North_QA']);
+  assert.deepEqual(groups.get('DEV_Hub'), ['DEV_Hub', 'SIT_Hub']);
 });
 
 test('pipelinesByRoot handles empty lineage (per-BU singletons) and a cycle guard terminates', () => {
@@ -5557,19 +5576,23 @@ test('pipelinesByRoot handles empty lineage (per-BU singletons) and a cycle guar
 test('suffixFieldErrors flags empty + duplicate suffixes, and none for a distinct set', () => {
   controller.state.mode = 'full';
   controller.state.wizardState = sampleWizardState();
-  controller.state.wizardState.envBUs = { DEV: ['DEV'], QA: ['EUN_QA', 'EUS_QA'] };
+  controller.state.wizardState.envBUs = { DEV: ['DEV'], QA: ['North_QA', 'South_QA'] };
   controller.state.wizardState.lineage = {};
   // Empty body for one BU.
-  controller.state.wizardState.suffixes = { DEV: '_', EUN_QA: '_QAN', EUS_QA: '_QAS' };
+  controller.state.wizardState.suffixes = { DEV: '_', North_QA: '_QAN', South_QA: '_QAS' };
   let errors = controller.suffixFieldErrors();
   assert.ok((errors.get('DEV') || []).some((m) => m.startsWith('Enter a suffix for every BU.')));
   // Duplicate suffix on two BUs.
-  controller.state.wizardState.suffixes = { DEV: '_DEV', EUN_QA: '_QAN', EUS_QA: '_QAN' };
+  controller.state.wizardState.suffixes = { DEV: '_DEV', North_QA: '_QAN', South_QA: '_QAN' };
   errors = controller.suffixFieldErrors();
-  assert.ok((errors.get('EUN_QA') || []).some((m) => m.startsWith('BU suffixes must be unique:')));
-  assert.ok((errors.get('EUS_QA') || []).some((m) => m.startsWith('BU suffixes must be unique:')));
+  assert.ok(
+    (errors.get('North_QA') || []).some((m) => m.startsWith('BU suffixes must be unique:')),
+  );
+  assert.ok(
+    (errors.get('South_QA') || []).some((m) => m.startsWith('BU suffixes must be unique:')),
+  );
   // Fully distinct, non-empty → no errors.
-  controller.state.wizardState.suffixes = { DEV: '_DEV', EUN_QA: '_QAN', EUS_QA: '_QAS' };
+  controller.state.wizardState.suffixes = { DEV: '_DEV', North_QA: '_QAN', South_QA: '_QAS' };
   errors = controller.suffixFieldErrors();
   assert.equal(errors.size, 0);
 });
@@ -5577,38 +5600,42 @@ test('suffixFieldErrors flags empty + duplicate suffixes, and none for a distinc
 test('suffixFieldErrors does not add a duplicate error for two empty-suffix BUs (empty-body only)', () => {
   controller.state.mode = 'full';
   controller.state.wizardState = sampleWizardState();
-  controller.state.wizardState.envBUs = { DEV: ['DEV'], QA: ['EUN_QA', 'EUS_QA'] };
+  controller.state.wizardState.envBUs = { DEV: ['DEV'], QA: ['North_QA', 'South_QA'] };
   controller.state.wizardState.lineage = {};
   // Two BUs both have an empty suffix body (bare separator): only the empty-suffix error, no duplicate.
-  controller.state.wizardState.suffixes = { DEV: '_DEV', EUN_QA: '_', EUS_QA: '_' };
+  controller.state.wizardState.suffixes = { DEV: '_DEV', North_QA: '_', South_QA: '_' };
   let errors = controller.suffixFieldErrors();
-  for (const reference of ['EUN_QA', 'EUS_QA']) {
+  for (const reference of ['North_QA', 'South_QA']) {
     const messages = errors.get(reference) || [];
     assert.ok(messages.some((m) => m.startsWith('Enter a suffix for every BU.')));
     assert.ok(messages.every((m) => !m.startsWith('BU suffixes must be unique:')));
   }
   // Two BUs sharing the SAME non-empty suffix still both get the duplicate error.
-  controller.state.wizardState.suffixes = { DEV: '_DEV', EUN_QA: '_QAN', EUS_QA: '_QAN' };
+  controller.state.wizardState.suffixes = { DEV: '_DEV', North_QA: '_QAN', South_QA: '_QAN' };
   errors = controller.suffixFieldErrors();
-  assert.ok((errors.get('EUN_QA') || []).some((m) => m.startsWith('BU suffixes must be unique:')));
-  assert.ok((errors.get('EUS_QA') || []).some((m) => m.startsWith('BU suffixes must be unique:')));
+  assert.ok(
+    (errors.get('North_QA') || []).some((m) => m.startsWith('BU suffixes must be unique:')),
+  );
+  assert.ok(
+    (errors.get('South_QA') || []).some((m) => m.startsWith('BU suffixes must be unique:')),
+  );
 });
 
 test('canProceedSuffixes and canProceedMarketVars gate identically on suffix rules', () => {
   controller.state.mode = 'full';
   controller.state.wizardState = sampleWizardState();
-  controller.state.wizardState.envBUs = { DEV: ['DEV'], QA: ['EUN_QA', 'EUS_QA'] };
+  controller.state.wizardState.envBUs = { DEV: ['DEV'], QA: ['North_QA', 'South_QA'] };
   controller.state.wizardState.lineage = {};
   // Distinct → both pass.
-  controller.state.wizardState.suffixes = { DEV: '_DEV', EUN_QA: '_QAN', EUS_QA: '_QAS' };
+  controller.state.wizardState.suffixes = { DEV: '_DEV', North_QA: '_QAN', South_QA: '_QAS' };
   assert.equal(controller.canProceed('suffixes').ok, true);
   assert.equal(controller.canProceed('market-vars').ok, true);
   // Blank suffix → both block.
-  controller.state.wizardState.suffixes = { DEV: '_', EUN_QA: '_QAN', EUS_QA: '_QAS' };
+  controller.state.wizardState.suffixes = { DEV: '_', North_QA: '_QAN', South_QA: '_QAS' };
   assert.equal(controller.canProceed('suffixes').ok, false);
   assert.equal(controller.canProceed('market-vars').ok, false);
   // Duplicate suffix → both block.
-  controller.state.wizardState.suffixes = { DEV: '_DEV', EUN_QA: '_QAN', EUS_QA: '_QAN' };
+  controller.state.wizardState.suffixes = { DEV: '_DEV', North_QA: '_QAN', South_QA: '_QAN' };
   assert.equal(controller.canProceed('suffixes').ok, false);
   assert.equal(controller.canProceed('market-vars').ok, false);
 });
@@ -5616,9 +5643,9 @@ test('canProceedSuffixes and canProceedMarketVars gate identically on suffix rul
 test('canProceedMarketVars is NOT blocked by empty non-suffix market variables', () => {
   controller.state.mode = 'full';
   controller.state.wizardState = sampleWizardState();
-  controller.state.wizardState.envBUs = { DEV: ['DEV'], QA: ['EUN_QA'] };
+  controller.state.wizardState.envBUs = { DEV: ['DEV'], QA: ['North_QA'] };
   controller.state.wizardState.lineage = {};
-  controller.state.wizardState.suffixes = { DEV: '_DEV', EUN_QA: '_QAN' };
+  controller.state.wizardState.suffixes = { DEV: '_DEV', North_QA: '_QAN' };
   // An empty non-suffix var must not gate market-vars.
   controller.state.wizardState.marketVariables = { DEV: { Contact_Salesforce: '' } };
   assert.equal(controller.canProceed('market-vars').ok, true);
@@ -5629,9 +5656,9 @@ test('suffixFieldErrors preserves the parent-BU exemption (parent reusing a chil
   controller.state.wizardState = sampleWizardState();
   // Only child BUs are ever in childBUReferences(); a parent BU (_ParentBU_) is never assigned, so a
   // shared suffix value it might reuse can never surface as a duplicate here.
-  controller.state.wizardState.envBUs = { DEV: ['DEV'], QA: ['EUN_QA', 'EUS_QA'] };
+  controller.state.wizardState.envBUs = { DEV: ['DEV'], QA: ['North_QA', 'South_QA'] };
   controller.state.wizardState.lineage = {};
-  controller.state.wizardState.suffixes = { DEV: '_DEV', EUN_QA: '_QAN', EUS_QA: '_QAS' };
+  controller.state.wizardState.suffixes = { DEV: '_DEV', North_QA: '_QAN', South_QA: '_QAS' };
   assert.equal(controller.suffixFieldErrors().size, 0);
   assert.equal(controller.canProceed('suffixes').ok, true);
 });

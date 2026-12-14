@@ -94,8 +94,8 @@
 
     /**
      * Build a per-env resolver of BU ref -> generated market name that guarantees uniqueness within
-     * the env even when two distinct BU refs slug-collide (e.g. `EUN-QA` and `EUN_QA` both slug to
-     * `EUN_QA`). The FIRST BU to claim a name keeps the plain `marketName()` value (so the normal,
+     * the env even when two distinct BU refs slug-collide (e.g. `North-QA` and `North_QA` both slug to
+     * `North_QA`). The FIRST BU to claim a name keeps the plain `marketName()` value (so the normal,
      * non-colliding case is byte-identical); each subsequent colliding BU gets a stable `_<n>` counter
      * suffix in BU order. Because `environmentBUs[env]` is a stable ordered array, the same ref always
      * resolves to the same name across every call — keeping buildConfig idempotent.
@@ -876,7 +876,7 @@
             // Back-compat short names when the whole hop is a single 1:1 source in a single-BU env.
             const shouldUseShortNames = groups.length === 1 && isSourceSingle;
             // Track the generated source ML names used in THIS hop so two source BUs whose slug
-            // collides (e.g. `EUN-QA` vs `EUN_QA`) never produce the same pair — the first keeps the
+            // collides (e.g. `North-QA` vs `North_QA`) never produce the same pair — the first keeps the
             // plain name, each colliding sibling gets a stable `-<n>` counter in its infix.
             const usedSourceMlNames = new Set();
 

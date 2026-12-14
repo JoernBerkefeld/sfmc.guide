@@ -7,6 +7,8 @@ parent_url: /engagement/
 permalink: /engagement/deployments/
 platforms:
   - engagement
+post_image: /assets/images/deployments.jpg
+post_image_alt: "Git-based deployments with SFMC DevTools: a fox in a conductor cap rides a cheetah up a track from DEV through SIT and UAT to PROD"
 ---
 
 A change in Marketing Cloud Engagement is built in a development business unit (BU) and then has to reach production without anyone copying it by hand. This page shows one proven way to do that with [SFMC DevTools (`mcdev`)](/tools/mcdev/) and Git: from DEV to PROD, with any number of environments in between.

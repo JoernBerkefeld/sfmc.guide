@@ -255,7 +255,7 @@
 
     /**
      * Derive the default config label from the FIRST credential entry: `"<credName> (<eid>)"`
-     * (e.g. `cred (510004860)`). Multiple credentials is an edge case — the first entry always names
+     * (e.g. `cred (900004860)`). Multiple credentials is an edge case — the first entry always names
      * it. The stored name becomes authoritative once the user renames it.
      *
      * @param {object} config the parsed `.mcdevrc.json`

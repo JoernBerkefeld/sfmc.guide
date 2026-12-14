@@ -29,6 +29,8 @@
       url: /engagement/code-persistence/
     - title: CloudPage code in a content block
       url: /engagement/cloudpage-code-in-content-block/
+    - title: Deploying with SFMC DevTools
+      url: /engagement/deployments/
     - title: Who entered a journey
       url: /engagement/journey-contacts/
     - title: Failed journey sends
