@@ -72,7 +72,41 @@ Enabling an optional setting expands the form with its own fields:
 2. **Set the contact key** as soon as the user is known. The call depends on the SDK version: `identity.edit` with `profileId` from version 10, `setProfileId(yourId)` in versions 8 and 9, `setContactKey(yourId)` before that. See [Setting the contact key in the right place](#setting-the-contact-key-in-the-right-place).
 3. **Delay the registration until the key is set**: `setDelayRegistrationUntilContactKeyIsSet(true)` in the SDK configuration (the default is `false`). Without it, the first registration goes out before login and Marketing Cloud gives the contact a random GUID as key. Leave it off only if you also want to message users who never log in.
 4. **Request notification permission** and pass the push token to the SDK (on iOS from `didRegisterForRemoteNotifications`).
-5. **Turn on SDK logging** in test builds. The log shows whether the SDK started, which contact key and device ID were sent, and the server's response.
+5. **Turn on SDK logging** in test builds. The log shows whether the SDK started, which contact key and device ID were sent, and the server's response. See [Turn on SDK logging](#turn-on-sdk-logging).
+
+### Turn on SDK logging
+
+Logging is switched on in the app's code, **before** the SDK is configured, and only in test builds. The log stays on the developer's machine: nothing of it is sent to Marketing Cloud.
+
+**Android** (SDK version 8 and later; version 7 uses only the two `MarketingCloudSdk` lines):
+
+```kotlin
+if (BuildConfig.DEBUG) {
+    SFMCSdk.setLogging(LogLevel.DEBUG, LogListener.AndroidLogger())
+    MarketingCloudSdk.setLogLevel(MCLogListener.VERBOSE)
+    MarketingCloudSdk.setLogListener(MCLogListener.AndroidLogListener())
+}
+```
+
+- **Where it ends up:** in Logcat, so in the Logcat window of Android Studio or in `adb logcat` while the phone is connected.
+- **Somewhere else:** pass your own `LogListener` / `MCLogListener` instead of the Android ones; its `out` function receives every log line and can write it to a file or a test tool.
+
+**iOS** (SDK version 8 and later):
+
+```swift
+#if DEBUG
+SFMCSdk.setLogger(logLevel: .debug)
+#endif
+```
+
+- **Version 7:** `MarketingCloudSDK.sharedInstance().sfmc_setDebugLoggingEnabled(true)`.
+- **Where it ends up:** in Apple's unified logging system. Read it in the Xcode console during a debug run, in Xcode under *Window > Devices and Simulators*, or in the Console app on a Mac with the phone connected.
+- **Somewhere else:** pass your own `LogOutputter` subclass as `logOutputter`; its `out` function receives every log line.
+- **Less noise:** `SFMCSdk.setLogger(logLevel: .debug, logOutputter: LogOutputter(), filters: [.module, .identity])` limits the output to the chosen areas.
+
+On both platforms, printing the SDK state gives the registration in one block, including the device ID and when a registration was last sent successfully: `SFMCSdk.state()` on iOS, `getSdkState()` on Android. On Android the output can be longer than one Logcat line allows, so print the parts separately.
+
+Remove or disable logging before the release build: the log contains contact keys and push tokens.
 
 ### Test together
 
@@ -101,7 +135,7 @@ This is the case when registration is not delayed (the default) and the app lear
 
 1. **First app start:** the SDK registers without a contact key. Marketing Cloud creates an anonymous contact with a random GUID as key and attaches the device to it.
 2. **Login:** the app sets the contact key. Nothing else is needed: the changed key is itself a registration change, and the SDK sends it on its own. There is no separate call to trigger a registration.
-3. **In Marketing Cloud:** the device moves to the contact with your key, which is created if it does not exist. The anonymous contact stays, without a device. The two contacts are not merged.
+3. **In Marketing Cloud:** the device moves to the contact with your key, which is created if it does not exist. The device ID does not change: the same device is now attached to the contact with your key. The anonymous contact stays, without a device. The two contacts are not merged.
 
 How long it takes:
 
@@ -225,6 +259,7 @@ The topic is spread across the SDK developer guides (app side) and Salesforce He
 - "Set the Contact Key" and "Determine Your Contact Key Strategy" (Engagement SDK): how the contact key is set per SDK version and what happens without one
 - "Contact Dissociation": orphaned contacts and `setDelayRegistrationUntilContactKeyIsSet`
 - "Troubleshoot Initialization and Registration": SDK start and registration problems
+- "Check the Log Output" (iOS) and "Troubleshoot Push Messages Not Displayed on Android": how to turn on SDK logging
 - "MobilePush" in Salesforce Help, Mobile Studio section: the Marketing Cloud side (app setup, credentials, contacts)
 
 Useful starting points:
