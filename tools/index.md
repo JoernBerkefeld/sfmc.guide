@@ -117,7 +117,7 @@ Architect-oriented catalog of tooling. Every entry shows whether it targets **En
     <span class="platform-badge platform-badge--engagement">Engagement</span>
     <span class="platform-badge platform-badge--next">Next</span>
   </div>
-  <div class="tool-card-desc">Chrome extension with quiet fixes inside Marketing Cloud's own screens — the Audit Trail and business rules on screen, search records on any field, delete in Mobile Studio, links to send to a coworker, and help with AMPscript, SSJS and Handlebars in its code editors.</div>
+  <div class="tool-card-desc">Chrome extension with quiet fixes inside Marketing Cloud's own screens — a calendar of all automations, settings and business rules of all business units side by side, the Audit Trail on screen, search records on any field, delete in Mobile Studio, links to send to a coworker, and help with AMPscript, SSJS and Handlebars in its code editors.</div>
 </a>
 <a class="tool-card" href="/tools/mcp-server-sfmc/">
   <div class="tool-card-title">MCP Server for SFMC</div>

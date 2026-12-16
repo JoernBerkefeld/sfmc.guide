@@ -1,7 +1,7 @@
 ---
 layout: page
 title: "SFMC UX Tools for Chrome"
-description: "Chrome extension with quiet fixes inside Marketing Cloud's own screens: the Audit Trail and the business rules on screen, search data extension records on any field, delete in Mobile Studio, links to send to a coworker, warnings before Content Builder throws code away, and code help for AMPscript, SSJS and Handlebars. For Engagement and for the content editor of Marketing Cloud Next."
+description: "Chrome extension with quiet fixes inside Marketing Cloud's own screens: a calendar of all automations, the settings and business rules of all business units side by side, the Audit Trail on screen, search data extension records on any field, delete in Mobile Studio, links to send to a coworker, warnings before Content Builder throws code away, and code help for AMPscript, SSJS and Handlebars. For Engagement and for the content editor of Marketing Cloud Next."
 parent: Tools
 parent_url: /tools/
 permalink: /tools/chrome-sfmc-ux-tools/
@@ -9,7 +9,7 @@ platforms:
   - engagement
   - next
 post_image: /assets/images/chrome-sfmc-ux-tools.jpg
-post_image_alt: "A cartoon fox in a blue and orange armoured suit pulls a cloud aside like a curtain and points at hidden panels with an audit log, switches and a database, with the Salesforce Marketing Cloud, Chrome Web Store and SFMC UX Tools logos and the words SFMC UX Tools 3.0"
+post_image_alt: "A fox in white and blue armour stands above the clouds and pats a small robot fox on the head; behind them float glass panels with a calendar, a list of users and a shield with switches, with the Salesforce Marketing Cloud, Chrome Web Store and SFMC UX Tools logos and the words SFMC UX Tools 4.0"
 ---
 
 Install it and Marketing Cloud's own screens do what you always expected them to do. Nothing to set up, nothing to log in to.
@@ -18,15 +18,19 @@ Install it and Marketing Cloud's own screens do what you always expected them to
 
 Free, from the Chrome Web Store.
 
-![The Records tab of a made-up data extension in Contact Builder: the field menu of the search is open and lists the primary key field SubscriberKey on top, marked as primary key, then every other field from A to Z below a line; the search box says "Starts with… (% = any text)" and has the extension's icon next to it](/assets/images/chrome-sfmc-ux-tools/record-search.png)
+![The Records tab of a made-up data extension in Contact Builder: the field menu of the search is open and lists the primary key field SubscriberKey on top, marked as primary key, then every other field from A to Z below a line; the search box says "Starts with… (% = any text)" and has the extension's icon next to it; after Clear Record is the extension's small reload button](/assets/images/chrome-sfmc-ux-tools/record-search.png)
 
 ## What you get
 
 - **Search data extension records on every field:** in Contact Builder, the search above the records works on any field, also without a primary key.
+- **Search in Preview and Test:** find the row for your preview by any field, newest rows first.
 - **Delete in Mobile Studio:** MobileConnect and MobilePush get a way to delete one message or many, after a question that names each of them.
 - **Links you can send to a coworker:** for Content Builder assets, and for data extensions, lists and folders in Email Studio and Contact Builder. A link from another business unit offers to switch first.
 - **The Audit Trail on screen:** a new entry in your user menu lists what was changed in the account and who signed in. Marketing Cloud records this but has no screen for it.
-- **Business rules on screen:** the switches and limits of your account in plain words, and a comparison of all your business units.
+- **Business rules on screen:** the switches and limits of your account in plain words.
+- **All business units side by side:** security settings, Account Settings, Login IP Allowlist and business rules of every business unit you have access to, with the differences marked.
+- **A calendar of your automations:** what ran and what is planned, for one business unit or for all of them. Automation Studio's list also says how often each automation runs and when next.
+- **Old logins and expiring secrets stand out:** coloured bubbles in Setup's lists of users and installed packages.
 - **Faster in Email Studio:** jump from one data extension to another of the same folder, make the folder menu wider, and copy a data extension into the folder it came from.
 - **Retention and synchronization explained:** an open data extension shows its retention in Email Studio, and a synchronized one says what Marketing Cloud Connect means for it.
 - **Warnings before Content Builder throws code away:** a `<script>` for the browser that will be removed on save, and an HTML tag typed into the text editor of a block, which is stored as plain text.
@@ -39,7 +43,7 @@ Free, from the Chrome Web Store.
 
 ## Where it works
 
-- **Marketing Cloud Engagement:** Content Builder, Email Studio, CloudPages, Automation Studio, Journey Builder, Contact Builder, Mobile Studio, Setup, and your user menu at the top right (Audit Trail and Business Rules).
+- **Marketing Cloud Engagement:** Content Builder, Email Studio, CloudPages, Automation Studio, Journey Builder, Contact Builder, Mobile Studio, Setup, and your user menu at the top right (Audit Trail and Business Rules & Settings).
 - **Marketing Cloud Next:** the code of an email made with **Create with HTML**, and the **HTML** component in emails, landing pages and content blocks. There the extension helps with AMPscript and Handlebars; the colours are left to Salesforce.
 
 ## Search data extension records on every field
@@ -50,6 +54,55 @@ In Contact Builder, the **Records** tab of a data extension only searches its pr
 - **Without a primary key:** the extension adds the menu and switches the search box on.
 - **How it searches:** values that start with your text. `%` stands for any text. Dates take a year, a month or a day, such as `2026-01`.
 - **Read only:** the search writes nothing.
+- **A current record count:** Contact Builder keeps showing the count from before when you open a data extension again. The extension reads it anew each time.
+- **A reload button:** the small ↻ after **Clear Record** reads the rows and the count again and keeps your search and page. Right after rows were added, Marketing Cloud can still answer with the earlier ones for a moment.
+
+## Search in Preview and Test
+
+When you pick a subscriber for a preview in Content Builder, Marketing Cloud lists the oldest rows of a data extension first and searches one field only, the sendable one.
+
+![The Select a Subscriber picker of Preview and Test on the made-up data extension Demo_Subscribers: the field menu next to the search box is open and lists every field from A to Z, with SubscriberKey marked as sendable; the search box says "Starts with… (% = any text)" with the extension's icon next to it, and the rows are listed newest first, from a sign-up on 2026-06-12 down to 2026-01-15](/assets/images/chrome-sfmc-ux-tools/preview-search.png)
+
+- **Newest first:** the newest row is on top, page after page.
+- **Any field:** pick it in the menu next to the search box, type the start of a value and press Enter. It searches like the records in Contact Builder.
+- **The right row:** the preview shows the row you picked, also when several rows share one subscriber key.
+- **Lists and groups** stay as they are.
+
+## Automation schedules and a calendar
+
+Automation Studio's list says when an automation ran last, but not how often it runs or when next. To see which automations run at the same time, you had to open them one by one.
+
+### How often, and when next
+
+![Automation Studio's list with six made-up automations; under each description a line says how often it runs and when next, such as Daily at 7:00 AM · next Dec 17, 2026, 7:00 AM, Every hour, Every 5 minutes, Paused · Weekly on Mon at 8:00 AM and Once · next Dec 31, 2026, 10:00 AM; a file drop automation without a schedule has no line](/assets/images/chrome-sfmc-ux-tools/automation-schedule.png)
+
+- **One line under every scheduled automation:** how often it runs and Marketing Cloud's own time for the next run.
+- **Paused** schedules say so and show no next run.
+- **Your time zone and date format:** as set up for your Marketing Cloud user. The column **Last Run** is written the same way; point at a date to read what Marketing Cloud wrote.
+
+### The calendar of one business unit
+
+The button **Calendar** next to **New Automation** opens it.
+
+![The day view of the automation calendar for a made-up business unit on December 16, 2026: coloured runs of several automations, a failed run of Daily_Import_Demo with a red border, a dashed outline where an hourly run was expected but not found, the red line of now, the plan after it, and the striped blocks of Five_Minute_Feed_Demo, which runs every 5 minutes, marked with ⚠ and labelled with its 116 runs so far and its planned runs after now](/assets/images/chrome-sfmc-ux-tools/automation-calendar-day.png)
+
+- **Day, week and month:** what really happened before now, what is planned after it. A red line marks now.
+- **What went differently** is shown: a late run, a run started by hand, a failed run and a run that was expected but is not there.
+- **⚠ for more than once an hour:** such automations can quickly use up the automation runs of your account.
+- **Click a run** to open its automation.
+- **More than 10 scheduled automations?** Day and week count the runs per start time instead. Click a count to see the automations.
+- **Only automations with a schedule** are in it.
+
+![The month view of December 2026 with made-up automations: the three that run several times a day stand above the grid, each day lists up to three runs and +2 more, and two days carry a red 1 failed badge](/assets/images/chrome-sfmc-ux-tools/automation-calendar-month.png)
+
+### All business units in one calendar
+
+![The automation calendar for all business units, week of December 14 to 20, 2026, with six made-up business units ticked: a strip estimates 39,598 automation runs per year, 2.6 times what Pro includes, 87% of Corporate and 39% of Enterprise; the week counts the runs per start time, with ⚠ 15 runs at 6:00 AM on working days and ⚠ 15 runs · 1 failed on Wednesday, and a panel on the right lists the 15 automations of Wednesday 6:00 AM by business unit, one of them marked Error](/assets/images/chrome-sfmc-ux-tools/automation-calendar-all.png)
+
+- **Where the runs pile up:** the number of runs that start at the same time, across all business units you have access to. Click a count to see which automations they are.
+- **Runs per year against the editions:** an estimate from the current month, next to what Pro, Corporate and Enterprise include.
+- **How it reads them:** the tab switches to each business unit, one after another, and back. Save open work first; nothing happens before you click **Start**.
+- **Read only:** no automation is changed.
 
 ## Delete in Mobile Studio
 
@@ -114,21 +167,21 @@ Content Builder says the save worked in both cases below, although your code is 
 
 - **A `<script>` that will be lost:** Marketing Cloud removes JavaScript for the browser from emails, email templates and content blocks when it saves them. The extension underlines the opening tag: red in an email or template, yellow in a content block on its own. Server-side scripts (`runat="server"`) and CloudPages are not marked.
 
-![A made-up email in the code view: the opening <script> tag of a script for the browser is underlined in red, and the box above it says that Marketing Cloud removes this script, tag and content, when you save, that the editor may still show it afterwards, and that runat="server" may be missing](/assets/images/chrome-sfmc-ux-tools/lost-script.png)
+![A made-up email in the code view: the opening &lt;script&gt; tag of a script for the browser is underlined in red, and the box above it says that Marketing Cloud removes this script, tag and content, when you save, that the editor may still show it afterwards, and that runat=&quot;server&quot; may be missing](/assets/images/chrome-sfmc-ux-tools/lost-script.png)
 
 - **A tag typed into the text editor:** the **Content** tab of a free form block and a text block is a text editor. A tag typed there is saved as plain text: readers see it as written, and code in it never runs. A note above the editor says so, and every such tag gets a yellow underline.
 
-![The Content tab of a made-up free form block: a note above the text editor says that "<script>" and one more look like HTML tags, are saved as plain text and belong in the HTML Editor tab; in the text, the typed <script> and </script> are underlined in yellow](/assets/images/chrome-sfmc-ux-tools/rich-text.png)
+![The Content tab of a made-up free form block: a note above the text editor says that &quot;&lt;script&gt;&quot; and one more look like HTML tags, are saved as plain text and belong in the HTML Editor tab; in the text, the typed &lt;script&gt; and &lt;/script&gt; are underlined in yellow](/assets/images/chrome-sfmc-ux-tools/rich-text.png)
 
 ## Help while you type
 
 - **Suggestions:** functions, keywords and your own variables, each with a short description.
 
-![Animation: while "SET @lastName = Look" is typed, a list offers Lookup, LookupOrderedRows, LookupRows and more, each with a short description](/assets/images/chrome-sfmc-ux-tools/completion.gif)
+![Animation: while "SET @lastName = Look" is typed, a list offers Lookup, LookupOrderedRows, LookupRows and more, each with a short description; Lookup is picked and a box shows what it needs](/assets/images/chrome-sfmc-ux-tools/completion.gif)
 
 - **Explanations:** rest the mouse on a function and a box says what it does, what it needs and shows an example.
 
-![Animation: the mouse comes to rest on the function AttributeValue and a box opens that explains it, with its input, an example, a link to sfmc.guide and whether Marketing Cloud Next has it](/assets/images/chrome-sfmc-ux-tools/hover.gif)
+![Animation: the mouse comes to rest on the function AttributeValue and a box opens that explains it, with its input, a link to sfmc.guide, an example and whether Marketing Cloud Next has it](/assets/images/chrome-sfmc-ux-tools/hover.gif)
 
 - **Mistakes underlined before you save:** a misspelt function, a missing bracket, or something that will not work in the place you are writing it.
 
@@ -162,13 +215,13 @@ Marketing Cloud colours HTML but shows AMPscript as plain black text. The extens
 - **A browser script written by AMPscript keeps working:** when the `<script>` tags are built like `%%=Concat("<", "script>")=%%`, the code between them is tidied as JavaScript, instead of being run together onto one line.
 - **Ctrl+S** saves, like everywhere else, and keeps your last change also right after typing.
 
-![Made-up code before and after a click on the button: first crammed onto a few long lines, then neatly indented, one statement and one HTML tag per line](/assets/images/chrome-sfmc-ux-tools/format.png)
+![Made-up code before and after a click on { }: first crammed onto a few long lines, then neatly indented, one statement and one HTML tag per line](/assets/images/chrome-sfmc-ux-tools/format.png)
 
 ## Transactional messages in a list
 
 Transactional SMS, push and OTT messages exist in Marketing Cloud, but only its API shows them. The extension adds **Transactional Messages** to the Mobile Studio menu.
 
-![The panel Transactional Messages on its SMS tab: made-up messages with name, key, status, code, keyword and dates, a search box and a list to show one status only](/assets/images/chrome-sfmc-ux-tools/panel-list.png)
+![The panel Transactional Messages on its SMS tab: six made-up messages with name, key, status, code, keyword and dates, a search box and the list "All (6)" to show one status only](/assets/images/chrome-sfmc-ux-tools/panel-list.png)
 
 - **One tab per channel:** SMS, push and OTT, each with search and a filter by status.
 - **Create, change and delete:** in forms that know your account's codes, keywords, apps and contents.
@@ -209,21 +262,54 @@ Marketing Cloud keeps a record of what is changed in an account and of who signs
 
 ![The Audit Trail panel on the tab Sign-ins, with made-up events: who signed in or out and when, whether it worked or failed, where it came from and from which IP address; above it filters for user, event, result and source](/assets/images/chrome-sfmc-ux-tools/audit-sign-ins.png)
 
-## Business rules on screen
+## Business rules and settings on screen
 
 Marketing Cloud's **business rules** are the switches and limits of an account: which features are on, how many users or business units it may have, and many settings that only Salesforce Support can change. Marketing Cloud shows them nowhere.
 
 ![The Business Rules panel of a made-up business unit, Demo Business Unit with MID 100000001: a table of five rules with their state, default, date of the last change and description; states changed from the default in yellow, LIBRARY_UPLOAD_METHOD in grey as not decoded, the extension's notes marked with its icon, What Salesforce says folded away and Improve this description below each rule; above it the search box, the filter, Download CSV and Compare all business units](/assets/images/chrome-sfmc-ux-tools/business-rules.png)
 
-- **Where:** click your name at the top right of Marketing Cloud. Below **Setup** you find **Business Rules**.
+- **Where:** click your name at the top right of Marketing Cloud. Below **Setup** you find **Business Rules & Settings**.
 - **One table of all rules:** the state in plain words, such as **On, 10 business units**, the default, the date of the last change and the description.
 - **Changed from the default** is yellow; values the extension cannot explain yet are grey, as **not decoded**, instead of a guess.
 - **Is rule X on?** Search by name or description, or filter: on, off, changed from the default, and more.
 - **Better descriptions:** some of Marketing Cloud's descriptions are wrong or say too little. Where the extension knows better, its note comes first, and Salesforce's text is one click away.
 - **Improve this description:** a link on every rule opens a new GitHub issue, so what you know becomes a note for everyone.
-- **Compare all business units:** the rules can differ between business units. One click reads them all, one business unit after another, and shows only the rules that differ. Save open work first: each switch reloads the Marketing Cloud tabs.
 - **Download CSV** for this business unit or for the comparison, with MIDs that Salesforce Support understands.
 - **Read only:** only Salesforce Support can change business rules.
+
+### All business units side by side
+
+Business rules and settings can differ between business units, and Marketing Cloud only shows you the one you are in. **Compare all business units** reads them all in one run and lists them in two tables.
+
+![The tab Business rules of all business units with four made-up business units, Demo Business Unit, Demo Brand North, Demo Brand South and Demo Testing, each with its MID: Show only differences is ticked, so two rules show, ForwardToAFriend, which is Off in Demo Testing, and WrapHttpGetUrls, which allows 10 HTTPGet calls per email in Demo Brand South instead of 5; the differing values are marked blue, with the default and the description in the last two columns](/assets/images/chrome-sfmc-ux-tools/business-rules-all.png)
+
+- **Business rules of all business units:** the rules that differ, with the differing values marked.
+- **Settings of all business units:** the security settings, such as session timeout, lockout and password rules, the Login IP Allowlist, and the Account Settings, such as reply address, time zone and sender domain.
+- **Only the differences** at first; untick the box to see everything.
+- **Also from Marketing Cloud's own pages:** the button **Compare business units** is on Security Settings, Login IP Allowlist and Account Settings in Setup.
+- **How long:** about 12 seconds per business unit. The tab switches to each one and back, so save open work first. Nothing happens before you click **Start**.
+- **Search and Download CSV** work here too.
+- **Read only:** nothing is changed, and the result is kept only until you close the browser tab.
+
+![The tab Settings of all business units with the same four made-up business units: Show only differences is ticked, so six of nine settings show, grouped under Session Settings, Username and Logins, Password Policies and General Settings; Demo Brand South has a session timeout of 30 minutes, 5 invalid logins before lockout and another time zone, Demo Testing a minimum password length of 12 characters; the row Login IP Allowlist, right under IP Allowlisting List Source, lists two entries for Demo Brand North with an empty line between them, 192.0.2.0 – 192.0.2.255 (API+GUI) Demo office and 198.51.100.10 – 198.51.100.10 (API+GUI) Demo VPN, No entries for Demo Testing, and Uses the enterprise list in grey for the other two](/assets/images/chrome-sfmc-ux-tools/security-settings-all.png)
+
+## Users and installed packages at a glance
+
+Setup lists your users and your API integrations, but nothing in these lists catches the eye. Coloured bubbles now show what needs attention.
+
+![Setup's list of users with six made-up users: Last Login in green, orange and red bubbles, two enabled users with a red Not Enrolled for MFA and a yellow alert sign, and the disabled user Robin Demo greyed out without bubbles](/assets/images/chrome-sfmc-ux-tools/users.png)
+
+- **Last Login** of a user: green within 2 months, orange within 6 months, red when longer ago.
+- **MFA Not Enrolled** is red with an alert sign.
+- **Disabled users** are greyed out.
+
+![Setup's list of installed packages with six made-up packages: Last Auth Call and Client Secret Expires in green, orange, red and grey bubbles; Demo Legacy Import has a red secret that expired 2 months ago with a yellow alert sign, and the web app Demo Newsletter Signup and the public app Demo Mobile Companion show a time where Marketing Cloud writes N/A](/assets/images/chrome-sfmc-ux-tools/installed-packages.png)
+
+- **Client Secret Expires:** green when more than 3 months are left, orange from 2 weeks to 3 months, red within 2 weeks. An expired secret also gets an alert sign, unless a staged secret is still valid.
+- **Last Auth Call** of an installed package: green within 4 weeks, orange within 3 months, red when longer ago.
+- **Web and public apps** show their real last call, where Marketing Cloud writes **N/A**.
+- **Sorting** by either column follows the real times.
+- **Point at a bubble** in this list for the exact date and time, and what to do.
 
 ## Readable keys and real journey names
 
@@ -235,7 +321,7 @@ Marketing Cloud's **business rules** are the switches and limits of an account: 
 
 - **Select all scopes:** the scope list of an installed package gets a **Select all** button, for every integration type.
 
-![Animation: the mouse clicks Select all in the Scope bar of a package dialog; every box is ticked and the button now says Deselect all](/assets/images/chrome-sfmc-ux-tools/scopes.gif)
+![Animation: the mouse clicks Select all in the Scope bar of a package dialog; every box is ticked, the button now says Deselect all, and the list scrolls down to show that the scopes further down are ticked too](/assets/images/chrome-sfmc-ux-tools/scopes.gif)
 
 - **Pasting with the mouse works:** a name or key pasted from the right-click menu is used, where Marketing Cloud would ignore it.
 
