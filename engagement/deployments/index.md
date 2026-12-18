@@ -175,7 +175,7 @@ The same steps repeat for every environment: DEV → SIT, then SIT → UAT, then
 2. **Switch to the release branch.** Create it from `dev` if it is a new release, for example `git switch -c release/2026-12 dev`. Otherwise `git switch release/2026-12`.
 3. **Build the package.** Run `mcdev createDeltaPkg --range sit --purge` while you are **on the release branch**. It writes the package into `deploy/` only, and `deploy/` is not committed. `--purge` empties the deploy folders first, so nothing from an earlier run slips into the package. That matters here, because each step can have two source → target pairs. Use the plain branch name. mcdev looks up exactly that text in `branchSourceTargetMapping`, so `sit..HEAD` would not find the `sit` entry. Running it while on `sit` itself would compare `sit` with itself and find nothing.
 4. **Check the package.** Look at the files in `deploy/MyCompany/SIT/` and `deploy/MyCompany/_ParentBU_/`, and read the warnings and errors that the build printed. mcdev also prints a `mcdev delete …` command for items it believes were removed. Check it, because a renamed item shows up there too. Take extra care with the command for the parent BU: the include filter is not applied to this list, so a copy deleted in another environment can show up in it.
-5. **Deploy.** If the release has [manual steps](#changes-mcdev-cannot-do-alone), run the "before the deployment" part on the SIT BU first. Then deploy each target BU of the `sit` mapping, the parent BU first, so shared Data Extensions exist: `mcdev deploy MyCompany/_ParentBU_`, then `mcdev deploy MyCompany/SIT`. Useful options are `--validate` to check deployed journeys without publishing them, `--publish` to publish them, and `--refresh` to refresh triggered sends that use changed emails or content blocks. Then work through the "after the deployment" part of the manual steps.
+5. **Deploy.** If the release has [manual steps](#changes-mcdev-cannot-do-alone), run the "before the deployment" part on the SIT BU first. Then deploy each target BU of the `sit` mapping, the parent BU first, so shared Data Extensions exist: `mcdev deploy MyCompany/_ParentBU_`, then `mcdev deploy MyCompany/SIT`. Useful options are `--validate` to check deployed journeys without publishing them, `--publish` to publish them, `--schedule` to start deployed automations on their schedule, and `--refresh` to refresh triggered sends that use changed emails or content blocks. From mcdev 10.3.2, `--publish` and `--schedule` leave out every journey and automation that failed in this run, and every one that uses an item that failed in this run; the log names what was skipped. This check only covers one `mcdev deploy` run: if a shared Data Extension failed in the run for the parent BU, fix that before you deploy the next BU. Then work through the "after the deployment" part of the manual steps.
 6. **Commit.** After a deployment, mcdev saves every deployed item into `retrieve/`, the way the BU now holds it. Commit those files to the release branch, not the package: the build leaves out fields that a retrieve keeps, so only the files saved after the deployment match the BU.
 7. **Open a pull request** from `release/2026-12` into `sit`. Reviewers see exactly what changed on the SIT BU. Merge it once the review passes.
 8. **Merge down into `dev`.** Merge `sit` into `dev` before the next release branch is cut from `dev`. For a release, that is enough: each step only compares the source folder, and the target branch gets that folder with the pull request itself. The next release then carries the latest state of every folder up through `sit`, `uat` and `prod`. Merging down through every lower branch, `prod` → `uat` → `sit` → `dev`, is only needed for [hotfixes](#hotfixes).
@@ -198,7 +198,7 @@ Typical reasons for an entry:
 - **Changes that need an empty Data Extension,** such as a new primary key field or a different field type. Export the data first, empty the Data Extension, deploy, then import the data again, for example with the [SFMC Data Loader](/tools/sfmc-dataloader/#empty-and-refill) (desktop app, VS Code extension or command line). On PROD, keep the export somewhere safe.
 - **Things that are created in the UI.** Examples are file locations, attribute groups in Contact Builder, MobilePush apps, new CloudPages. Create them in the target BU, then retrieve and commit them. Keep CloudPage code in a content block, as shown in [CloudPages that are easy to deploy](/engagement/cloudpage-code-in-content-block/).
 - **Sender Authentication Packages** are not part of a release. Setting one up belongs to setting up the BU, before its first deployment.
-- **After the deployment:** publish journeys, start automations again on their schedule, and refresh triggered sends so they use the new email content.
+- **After the deployment:** refresh triggered sends so they use the new email content, and check the log for journeys and automations that `--publish` and `--schedule` skipped. Fix what failed, deploy those items again, or publish and schedule them one by one.
 
 A template for that file:
 
@@ -232,12 +232,15 @@ TODO: create in the UI, then retrieve and commit
 ## Deployment
 
 mcdev deploy MyCompany/_ParentBU_
-mcdev deploy <BU> --validate
+mcdev deploy <BU> --publish --schedule
+  (needs mcdev 10.3.2 or newer: journeys and automations are skipped if they or anything they use failed in this run)
 
 ## After the deployment
 
+TODO: only for items the deployment skipped, after fixing what failed
 mcdev publish <BU> -m journey:Welcome_Journey<SFX> -m journey:Order_Confirmation<SFX>
 mcdev schedule <BU> -m automation:Daily_Import<SFX>
+
 mcdev refresh <BU> -m triggeredSend
 
 TODO: on PROD only: import the exported rows back into dataExtension:Subscribers_PRD
