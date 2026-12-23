@@ -19,12 +19,14 @@ platforms:
      same hoist/park path keeps it on screen under the sticky bar on a long lineage board. -->
 <div class="mpb-builder-header" id="mpb-builder-header">
   <div class="mpb-builder-header-identity">
-    <svg class="mpb-builder-header-logo" viewBox="0 0 24 24" width="24" height="24"
+    <svg class="mpb-builder-header-logo" viewBox="0 0 128 128" width="24" height="24"
          aria-hidden="true" focusable="false">
-      <path d="M4 7h9M4 12h13M4 17h7" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round"/>
-      <path d="m16 15 4 3-4 3" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="2" y="2" width="124" height="124" rx="28" fill="#123A6B"/>
+      <path transform="translate(18 11) scale(.92)" fill="#00A1E0" d="M8.3 27.13A19.45 19.45 0 0 1 41.62 7.61A17.54 17.54 0 0 1 69.68 11.23A21.74 21.74 0 1 1 74.17 52.54A15.78 15.78 0 0 1 53.54 58.99A17.92 17.92 0 0 1 20.19 58.24A16.89 16.89 0 0 1 8.3 27.13Z"/>
+      <path d="M29 100H99" stroke="#6CC6F0" stroke-width="7"/>
+      <rect x="15" y="86" width="28" height="28" rx="7.5" fill="#FFF"/>
+      <rect x="50" y="86" width="28" height="28" rx="7.5" fill="#FFF"/>
+      <rect x="85" y="86" width="28" height="28" rx="7.5" fill="#F08A00"/>
     </svg>
     <button type="button" id="mpb-builder-header-home" class="mpb-builder-header-title" aria-label="Start over (return to intake)" title="Start over (return to intake)">SFMC DevTools Pipeline Builder</button>
   </div>
