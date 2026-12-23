@@ -1,7 +1,7 @@
 ---
 layout: page
 title: "SFMC UX Tools for Chrome"
-description: "Chrome extension with quiet fixes inside Marketing Cloud's own screens: a calendar of all automations, the settings and business rules of all business units side by side, the Audit Trail on screen, search data extension records on any field, delete in Mobile Studio, links to send to a coworker, warnings before Content Builder throws code away, and code help for AMPscript, SSJS and Handlebars. For Engagement and for the content editor of Marketing Cloud Next."
+description: "Chrome extension with quiet fixes inside Marketing Cloud's own screens: a calendar of all automations, who gets an email when one fails, several automations or users changed at once, the settings and business rules of all business units side by side, the Audit Trail on screen, search data extension records on any field, delete in Mobile Studio, links to send to a coworker, warnings before Content Builder throws code away, and code help for AMPscript, SSJS and Handlebars. For Engagement and for the content editor of Marketing Cloud Next."
 parent: Tools
 parent_url: /tools/
 permalink: /tools/chrome-sfmc-ux-tools/
@@ -9,7 +9,7 @@ platforms:
   - engagement
   - next
 post_image: /assets/images/chrome-sfmc-ux-tools.jpg
-post_image_alt: "A fox in white and blue armour stands above the clouds and pats a small robot fox on the head; behind them float glass panels with a calendar, a list of users and a shield with switches, with the Salesforce Marketing Cloud, Chrome Web Store and SFMC UX Tools logos and the words SFMC UX Tools 4.0"
+post_image_alt: "A fox in white and blue armour and a Santa hat stands above snowy clouds with open arms; around it float speech bubbles that say hello in English, German, Spanish, French, Italian, Japanese and Portuguese, and a glass panel with red and green bells, with the Salesforce Marketing Cloud and Chrome Web Store logos and the words SFMC UX Tools 5.0"
 ---
 
 Install it and Marketing Cloud's own screens do what you always expected them to do. Nothing to set up, nothing to log in to.
@@ -25,11 +25,15 @@ Free, from the Chrome Web Store.
 - **Search data extension records on every field:** in Contact Builder, the search above the records works on any field, also without a primary key.
 - **Search in Preview and Test:** find the row for your preview by any field, newest rows first.
 - **Delete in Mobile Studio:** MobileConnect and MobilePush get a way to delete one message or many, after a question that names each of them.
-- **Links you can send to a coworker:** for Content Builder assets, and for data extensions, lists and folders in Email Studio and Contact Builder. A link from another business unit offers to switch first.
+- **Links you can send to a coworker:** for Content Builder assets, for data extensions, lists and folders in Email Studio and Contact Builder, for roles, users and business units in Setup, and for the extension's own windows. A link from another business unit offers to switch first.
 - **The Audit Trail on screen:** a new entry in your user menu lists what was changed in the account and who signed in. Marketing Cloud records this but has no screen for it.
 - **Business rules on screen:** the switches and limits of your account in plain words.
 - **All business units side by side:** security settings, Account Settings, Login IP Allowlist and business rules of every business unit you have access to, with the differences marked.
 - **A calendar of your automations:** what ran and what is planned, for one business unit or for all of them. Automation Studio's list also says how often each automation runs and when next.
+- **Many automations at once:** see who gets an email when an automation fails, change the addresses of many in one go, and pause, activate or delete several together.
+- **Many users at once:** add or remove several people of a role or a business unit, with a preview first.
+- **Dates and times in your own time zone:** lists that show US Central time or your computer's time zone now follow your Marketing Cloud user.
+- **In your language:** everything the extension writes is there in English, German, Spanish, French, Italian, Japanese and Portuguese.
 - **Old logins and expiring secrets stand out:** coloured bubbles in Setup's lists of users and installed packages.
 - **Faster in Email Studio:** jump from one data extension to another of the same folder, make the folder menu wider, and copy a data extension into the folder it came from.
 - **Retention and synchronization explained:** an open data extension shows its retention in Email Studio, and a synchronized one says what Marketing Cloud Connect means for it.
@@ -45,6 +49,14 @@ Free, from the Chrome Web Store.
 
 - **Marketing Cloud Engagement:** Content Builder, Email Studio, CloudPages, Automation Studio, Journey Builder, Contact Builder, Mobile Studio, Setup, and your user menu at the top right (Audit Trail and Business Rules & Settings).
 - **Marketing Cloud Next:** the code of an email made with **Create with HTML**, and the **HTML** component in emails, landing pages and content blocks. There the extension helps with AMPscript and Handlebars; the colours are left to Salesforce.
+
+## In your language
+
+- **Everything the extension writes** is in the language of your Marketing Cloud user: English, German, Spanish, French, Italian, Japanese or Portuguese.
+- **No setting needed:** it follows the Culture Code of your Marketing Cloud user.
+- **Other languages show English,** the same as Marketing Cloud itself.
+- **Names stay in English:** Business Rules, and the types of items, such as Data Extension, Journey or Asset.
+- **Made with AI,** not by native speakers. If a text sounds wrong, please [open an issue](https://github.com/JoernBerkefeld/chrome-sfmc-ux-tools/issues).
 
 ## Search data extension records on every field
 
@@ -104,6 +116,49 @@ The button **Calendar** next to **New Automation** opens it.
 - **How it reads them:** the tab switches to each business unit, one after another, and back. Save open work first; nothing happens before you click **Start**.
 - **Read only:** no automation is changed.
 
+## Many automations at once
+
+Marketing Cloud shows who gets an email about a run only on each automation's own page. Pausing, activating and deleting also work on one automation at a time only.
+
+### Who gets an email about a run
+
+![Automation Studio's list of made-up automations with a checkbox and two bells in front of each: red and green, only red, only green or both grey; above it Select all 14 shown, 2 selected, Edit notifications, Pause, Activate and Delete; the box under the mouse lists who gets an email about a runtime error or skipped run and about a completed run, with a note](/assets/images/chrome-sfmc-ux-tools/automation-notifications.png)
+
+- **Two bells in front of each automation:** the left one is red when somebody gets an email about errors and skipped runs, the right one is green when somebody gets one about completed runs. Grey means nobody does.
+- **Point at the bells** to read the addresses and notes.
+- **Edit notifications** of all automations you ticked: add an address to all, remove one from all, or write a new note.
+- **Paste many addresses at once.** What is not an email address is marked.
+- **See it before it is saved:** the window lists what each automation has now and what it will have.
+- **Undo** brings the earlier notifications back, as long as the window is open.
+- **Thanks to** [Yuliia Likhytska](https://www.linkedin.com/in/yuliia-likhytska) for the idea.
+
+![The window Edit notifications for four made-up automations: under Runtime Error or Skipped Run a row per address with in how many automations it is and the buttons Add to all 4 and Remove from all, oncall@example.com in green because the other three will get it, Remove all above the list, the field for a further address with Add, and the same for Run Completion](/assets/images/chrome-sfmc-ux-tools/automation-notifications-form.png)
+
+### Pause, activate or delete several
+
+![The window Pause before anything happens: three made-up automations will be paused, one is already paused, and three are left alone with their reason: no schedule, schedule ended, and made by Marketing Cloud; below it the button Pause 3 automations](/assets/images/chrome-sfmc-ux-tools/automation-bulk-actions.png)
+
+- **Pause** stops the schedules of the automations you ticked, **Activate** turns them back on as they are set.
+- **Delete** cannot be undone. Automations that are running or still active are left alone; pause them first.
+- **See it first:** a window lists what will happen to which automation, and which are left alone and why. Nothing happens before you confirm.
+- **Marketing Cloud's own automations,** such as those for Einstein, are never touched.
+- **Only the open business unit:** if you switch to another one meanwhile, the run stops.
+
+## Dates and times in your own time zone
+
+Marketing Cloud shows many dates in another time zone than yours, or always the American way. The extension writes them as set up for your Marketing Cloud user.
+
+![Contact Builder's list of data extensions in a made-up folder Newsletters for a user in the time zone of Central Europe: the summer dates are an hour later than Marketing Cloud wrote them, such as 24/07/2026, 13:41, the winter dates such as 10/12/2026, 9:15 stay as they are, and the box under the mouse at 01/06/2026, 0:30 says that Marketing Cloud wrote 31/05/2026, 23:30](/assets/images/chrome-sfmc-ux-tools/dates-corrected.png)
+
+- **Wrong times are corrected:**
+    - **Contact Builder:** the list of data extensions and the properties of one are an hour off for dates in the other half of the year (summer time or winter time).
+    - **Email Studio, Recent Items:** Marketing Cloud shows US Central time.
+    - **Journey Builder's list and Automation Studio's activities:** these follow the time zone of your computer.
+- **Right times are written your way** in Automation Studio's **History** and on an automation's own page, in CloudPages and in MobileConnect.
+- **Point at a date** to read what Marketing Cloud wrote.
+- **No guessing:** if the extension is not sure which moment a date stands for, it leaves the date alone.
+- **Your data is never touched:** dates inside the records of a data extension stay as they are.
+
 ## Delete in Mobile Studio
 
 MobileConnect has no way to delete a message once it exists, and MobilePush only has one on the page of a single message. The extension adds the buttons.
@@ -122,10 +177,14 @@ Content Builder, Email Studio and Contact Builder keep the same address whatever
 - **Content Builder:** an open asset.
 - **Email Studio:** an open data extension or list, and folders of data extensions, lists, groups and data filters.
 - **Contact Builder:** wherever you are, such as an open data extension. These links also work for a coworker without the extension.
+- **Setup:** the details of a role, a user or a business unit. These links work from any business unit.
+- **The extension's own windows:** a button with the share sign copies a link to **Transactional Messages**, **Business Rules & Settings**, the automation calendar or the **Audit Trail**. It opens the same tab or view, and in Transactional Messages also the open message.
 - **Back and Forward** step through what you opened.
 - **Another business unit:** when a link belongs to a business unit other than yours, a dialog names both and offers to switch first.
 
 ![A dialog over the greyed-out Marketing Cloud page says the link belongs to the business unit Demo Brand EU while you are in Demo Brand US, with the buttons Switch and open and Stay here](/assets/images/chrome-sfmc-ux-tools/link-dialog.png)
+
+![The header of the panel Transactional Messages on its Push tab: next to SFMC UX Tools the share button now reads Link copied, beside the close button](/assets/images/chrome-sfmc-ux-tools/copy-link.png)
 
 ## Faster in Email Studio
 
@@ -273,6 +332,7 @@ Marketing Cloud's **business rules** are the switches and limits of an account: 
 - **Changed from the default** is yellow; values the extension cannot explain yet are grey, as **not decoded**, instead of a guess.
 - **Is rule X on?** Search by name or description, or filter: on, off, changed from the default, and more.
 - **Better descriptions:** some of Marketing Cloud's descriptions are wrong or say too little. Where the extension knows better, its note comes first, and Salesforce's text is one click away.
+- **In your language:** most descriptions are Salesforce's own text, translated; more than 50 are rewritten in plain words. Rest the mouse on one to read Marketing Cloud's own English text.
 - **Improve this description:** a link on every rule opens a new GitHub issue, so what you know becomes a note for everyone.
 - **Download CSV** for this business unit or for the comparison, with MIDs that Salesforce Support understands.
 - **Read only:** only Salesforce Support can change business rules.
@@ -285,6 +345,7 @@ Business rules and settings can differ between business units, and Marketing Clo
 
 - **Business rules of all business units:** the rules that differ, with the differing values marked.
 - **Settings of all business units:** the security settings, such as session timeout, lockout and password rules, the Login IP Allowlist, and the Account Settings, such as reply address, time zone and sender domain.
+- **Your own changes are picked up:** the business unit you are in is read again when you open the panel or save its settings. Changes made by others need **Read again**.
 - **Only the differences** at first; untick the box to see everything.
 - **Also from Marketing Cloud's own pages:** the button **Compare business units** is on Security Settings, Login IP Allowlist and Account Settings in Setup.
 - **How long:** about 12 seconds per business unit. The tab switches to each one and back, so save open work first. Nothing happens before you click **Start**.
@@ -292,6 +353,23 @@ Business rules and settings can differ between business units, and Marketing Clo
 - **Read only:** nothing is changed, and the result is kept only until you close the browser tab.
 
 ![The tab Settings of all business units with the same four made-up business units: Show only differences is ticked, so six of nine settings show, grouped under Session Settings, Username and Logins, Password Policies and General Settings; Demo Brand South has a session timeout of 30 minutes, 5 invalid logins before lockout and another time zone, Demo Testing a minimum password length of 12 characters; the row Login IP Allowlist, right under IP Allowlisting List Source, lists two entries for Demo Brand North with an empty line between them, 192.0.2.0 – 192.0.2.255 (API+GUI) Demo office and 198.51.100.10 – 198.51.100.10 (API+GUI) Demo VPN, No entries for Demo Testing, and Uses the enterprise list in grey for the other two](/assets/images/chrome-sfmc-ux-tools/security-settings-all.png)
+
+## Several users of a role or a business unit
+
+Marketing Cloud lists who has a role and who is in a business unit, but to change it you have to open each user.
+
+![Setup → Roles → Manage Users for the made-up role Demo Content Editor: Select all is ticked, with the buttons Remove selected (4) and Add users; each person has the username behind the name, the disabled Robin Demo is grey, Demo Sync App User carries the label installed package and is not ticked, and Jamie Test has the role only in Demo Sales](/assets/images/chrome-sfmc-ux-tools/manage-assignments.png)
+
+- **Where:** **View Assignments** in **Setup → Roles** and **View Users** in **Setup → Business Units** are now called **Manage Users**. The buttons are also on the page of a role, a business unit or a user.
+- **Add or remove several people** in one go. Usernames are shown, and disabled users are grey.
+- **Everywhere or in one business unit:** when you add a role, you choose where it counts.
+- **A new default business unit** is chosen once for everybody who needs one when you remove them.
+- **Nothing is saved without your OK:** a window lists every change first. Then the people are saved one after another, and each one is checked.
+- **It never removes** your own access or the last administrator of an administrator role.
+- **Deleting a role or a business unit:** the question now names what you ticked and says who still uses it. Marketing Cloud deletes a role without asking again, even while someone still has it.
+- **Back to the list:** a click on **Roles**, **Users** or **Business Units** in the menu leads back to the list while one of them is open.
+
+![The window Change business unit users before saving: Kim Placeholder needs a new default business unit and gets Demo Sales, Sam Sample will be removed, and your own user Alex Example is not changed, with the reason; below it the button Save 2 changes](/assets/images/chrome-sfmc-ux-tools/manage-users-preview.png)
 
 ## Users and installed packages at a glance
 
