@@ -47,6 +47,24 @@
     overlay.addEventListener('click', closeSidebar);
   }
 
+  // ── Videos: load the YouTube player only after a click ──────────────────────
+
+  document.querySelectorAll('[data-video-id]').forEach(function (link) {
+    link.addEventListener('click', function (e) {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      e.preventDefault();
+      var frame = document.createElement('iframe');
+      frame.className = 'video-frame';
+      frame.src = 'https://www.youtube-nocookie.com/embed/' + link.dataset.videoId + '?autoplay=1&rel=0';
+      frame.title = link.dataset.videoTitle;
+      frame.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+      frame.allowFullscreen = true;
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      link.replaceWith(frame);
+      frame.focus();
+    });
+  });
+
   // ── Sidebar section expand/collapse ────────────────────────────────────────
 
   // The chevron collapses/expands the section; the title text navigates to the

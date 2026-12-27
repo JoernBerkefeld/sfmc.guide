@@ -10,6 +10,8 @@ platforms:
   - next
 ---
 
+{% include video.html id="uxhDgfQoBLk" poster="language-service-intro" title="SFMC Language Service: write AMPscript and SSJS in VS Code" length="0:39" more_id="HCZPbgEykG0" more_length="2:15" %}
+
 Brings language intelligence to Engagement and Marketing Cloud Next content: syntax highlighting, completions, hover docs, diagnostics, built-in formatting (Format Document / Format on Save), and MCP wiring via [mcp-server-sfmc](/tools/mcp-server-sfmc/).
 
 Since v3.0.0 the extension bundles [Prettier](https://prettier.io/) and [`prettier-plugin-sfmc`](/tools/prettier-plugin-sfmc/) in-process, so formatting works for AMPscript, SSJS, SFMC HTML, MCN Handlebars, and SQL with no separate install.

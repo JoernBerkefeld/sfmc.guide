@@ -51,6 +51,8 @@ mcdata import MyCred/MyBU --de Customer_Master --mode upsert
 
 ## Desktop app {#desktop-app}
 
+{% include video.html id="I2UjbzWN8Mo" poster="data-loader-intro" title="SFMC Data Loader app: your data in and out in a few clicks" length="0:45" more_id="RLLsMyTlLZE" more_length="1:54" %}
+
 A desktop app for everyone who does not want to use a command line or VS Code. It runs on Windows, macOS and Linux and needs nothing else installed.
 
 ### Install
@@ -143,6 +145,8 @@ Marketing Cloud expects UTF-8. A file in another encoding would lose its special
 - [GitHub](https://github.com/JoernBerkefeld/sfmc-dataloader-app)
 
 ## VS Code extension {#vscode}
+
+{% include video.html id="AUb4JDuerQo" poster="data-loader-vscode-intro" title="SFMC Data Loader for VS Code: your data in and out" length="0:41" more_id="JVr7a9Gh-qo" more_length="1:36" %}
 
 Export and import Data Extension rows without leaving VS Code. The extension works in your project folder, next to your code, and brings its own copy of the [command line tool](#cli).
 

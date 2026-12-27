@@ -1,0 +1,11 @@
+{% comment %}
+  YouTube video that loads only after a click: until then the page shows our own copy of the preview
+  picture and nothing is requested from YouTube. Without JavaScript the picture links to YouTube.
+  Usage: {% include video.html id="uxhDgfQoBLk" poster="language-service-intro" title="…" length="0:39"
+         more_id="HCZPbgEykG0" more_length="2:15" %}
+  Pictures: assets/images/videos/<poster>.jpg, 960 x 540. The click is handled in assets/js/main.js.
+{% endcomment %}
+<figure class="video">
+<a class="video-link" href="https://www.youtube.com/watch?v={{ include.id }}" target="_blank" rel="noopener" data-video-id="{{ include.id }}" data-video-title="{{ include.title | escape }}" aria-label="Play video: {{ include.title | escape }} ({{ include.length }})"><img src="/assets/images/videos/{{ include.poster }}.jpg" alt="" width="960" height="540"><span class="video-play" aria-hidden="true"></span></a>
+<figcaption>Intro, {{ include.length }}, music only. Longer look with a voice: <a href="https://www.youtube.com/watch?v={{ include.more_id }}" target="_blank" rel="noopener">overview on YouTube ({{ include.more_length }})</a>. Playing the video loads it from YouTube (<a href="/privacy/#videos">privacy</a>).</figcaption>
+</figure>

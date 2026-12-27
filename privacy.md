@@ -7,7 +7,7 @@ sitemap: false
 feedback: false
 ---
 
-_Last updated: 2026-08-02_
+_Last updated: 2026-12-27_
 
 sfmc.guide is a free, open-source reference site. This page explains what data is
 collected, which cookies are used, and how you stay in control.
@@ -45,6 +45,14 @@ your preference without them. All other cookies require your explicit consent.
 If you accept analytics cookies, Google Analytics 4 (measurement ID configured
 in the site build) receives page-view style usage data. Decline analytics and
 those cookies are not set.
+
+## Videos
+
+Some pages show videos hosted on YouTube (Google). The page itself only shows a
+preview picture from this site; nothing is requested from YouTube until you
+click it. Then the player loads from `youtube-nocookie.com`, and Google receives
+your IP address and can store data in your browser. See the
+[Google Privacy Policy](https://policies.google.com/privacy).
 
 ## Your choices
 
