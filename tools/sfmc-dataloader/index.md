@@ -30,25 +30,6 @@ All three can:
 
 All pictures on this page show made-up data.
 
-## Empty a Data Extension and fill it again {#empty-and-refill}
-
-Some changes to a Data Extension are only possible while it holds no rows, for example changing its primary key. The data loader keeps the rows safe in between:
-
-1. **Export** the Data Extension. Keep the file — it is your copy of the rows.
-2. **Delete all rows**: import the same file with **clear all rows before import** switched on, or empty the Data Extension in Marketing Cloud.
-3. **Change** the Data Extension, for example with a deployment.
-4. **Import** the exported file again. Check that its columns still fit the changed Data Extension.
-
-With the command line tool this looks like this:
-
-```bash
-mcdata export MyCred/MyBU --de Customer_Master --format csv
-# … change the Data Extension …
-mcdata import MyCred/MyBU --de Customer_Master --mode upsert
-```
-
-`mcdata import` with `--de` picks the latest export of that Data Extension from the `data` folder.
-
 ## Desktop app {#desktop-app}
 
 {% include video.html id="I2UjbzWN8Mo" poster="data-loader-intro" title="SFMC Data Loader app: your data in and out in a few clicks" length="0:45" more_id="RLLsMyTlLZE" more_length="1:54" %}
@@ -306,6 +287,23 @@ mcdata import --to MyCred/QA --to MyCred/Prod --file ./data/MyCred/Dev/Contact_D
 Before the first row is deleted or uploaded, `mcdata` checks every selected file and Data Extension. A file that is not UTF-8 stops the run; a Data Extension that does not exist is reported and skipped. These checks do not make the import a transaction: if the API fails later, rows that were already deleted or uploaded stay that way. The command ends with exit code 1 when any import was not confirmed as successful.
 
 The [README on GitHub](https://github.com/JoernBerkefeld/sfmc-dataloader#readme) lists every option and the Node.js API the VS Code extension uses.
+
+### Empty a Data Extension and fill it again {#empty-and-refill}
+
+Some changes to a Data Extension are only possible while it holds no rows, for example changing its primary key. The data loader keeps the rows safe in between:
+
+1. **Export** the Data Extension. Keep the file — it is your copy of the rows.
+2. **Delete all rows**: import the same file with `--clear-before-import`, or empty the Data Extension in Marketing Cloud.
+3. **Change** the Data Extension, for example with a deployment.
+4. **Import** the exported file again. Check that its columns still fit the changed Data Extension.
+
+```bash
+mcdata export MyCred/MyBU --de Customer_Master --format csv
+# … empty and change the Data Extension …
+mcdata import MyCred/MyBU --de Customer_Master --mode upsert
+```
+
+The desktop app and the VS Code extension can do the same.
 
 ### Links {#cli-links}
 
