@@ -44,6 +44,8 @@ platforms:
   </div>
 </div>
 
+{% include video.html id="gUvLH2na0rU" poster="pipeline-builder-intro" title="Pipeline Builder: set up your mcdev deployments by drag and drop" length="0:39" more_id="7pT4YW3L-FA" more_length="1:33" %}
+
 <div class="mpb-callout mpb-callout--scope" role="note">
   <strong>For SFMC DevTools (<code>mcdev</code>) pipelines only.</strong>
   This builder generates git-based deployment configuration
@@ -101,9 +103,6 @@ platforms:
   </div>
 
   <div id="mpb-intake-error" class="mpb-error" role="alert" hidden></div>
-
-  <h3>See how it works</h3>
-  {% include video.html id="gUvLH2na0rU" poster="pipeline-builder-intro" title="Pipeline Builder: set up your mcdev deployments by drag and drop" length="0:39" more_id="7pT4YW3L-FA" more_length="1:33" %}
 
   <h3>Saved sessions in this browser</h3>
   <div id="mpb-saved-list" class="mpb-saved-list" aria-label="Saved sessions"></div>

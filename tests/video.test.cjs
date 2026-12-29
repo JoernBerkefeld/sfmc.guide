@@ -33,3 +33,9 @@ test('a page requests nothing from YouTube before the click', () => {
   assert.doesNotMatch(read('_includes/video.html'), /<iframe|<script|src="https?:/);
   assert.match(read('assets/js/main.js'), /youtube-nocookie\.com\/embed/);
 });
+
+test('the Pipeline Builder shows its video first and hides it once a config is loaded', () => {
+  const page = read('tools/mcdev-pipeline-builder/index.md');
+  assert.ok(page.indexOf('{% include video.html') < page.indexOf('mpb-callout--scope'));
+  assert.match(read('_sass/mcdev-pipeline-builder/_builder-mode.scss'), /\n {2}\.video,\n/);
+});

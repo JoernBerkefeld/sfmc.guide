@@ -25,6 +25,7 @@ html.mpb-builder-mode {
 
   // Hide the page breadcrumb/title and the tool's intro callouts so the builder owns the viewport.
   .page-header,
+  .video,
   .mpb-callout--scope,
   .mpb-callout--version,
   .mpb-privacy { display: none; }
