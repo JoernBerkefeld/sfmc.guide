@@ -10,6 +10,7 @@ const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 const pages = {
   'tools/vscode-sfmc-language/index.md': 1,
+  'tools/vscode-sfmc-devtools/index.md': 1,
   'tools/mcdev-pipeline-builder/index.md': 1,
   'tools/sfmc-dataloader/index.md': 2,
 };
