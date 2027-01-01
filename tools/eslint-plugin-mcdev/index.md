@@ -10,6 +10,8 @@ platforms:
   - engagement
 ---
 
+{% include video.html id="5uF9yrwtYfg" poster="eslint-plugin-mcdev-intro" title="eslint-plugin-mcdev: your Marketing Cloud house rules, checked" length="0:46" more_id="Jt1eIjdaGNA" more_length="3:27" %}
+
 Every Marketing Cloud Engagement project has house rules. Keys end with the business unit's suffix. Sendable data extensions have a retention policy. Nobody references a content block by its ID. Most teams keep these rules in a wiki page and enforce them in code review, which means they are enforced when somebody remembers.
 
 [mcdev](/tools/mcdev/) can check such rules for you, and `eslint-plugin-mcdev` runs the same rules on every pull request. This page explains why that matters, how to set it up for GitHub, GitLab and Bitbucket, and what you can test for.
