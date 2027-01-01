@@ -148,6 +148,28 @@ Install the standard ESLint extension for VS Code and let it check JSON files. I
 
 Open any `*-meta.json` under `retrieve/` and the attribute that made a rule fail is underlined, for example `"entryMode": "NotSet"`. If it cannot be found, the item's key is underlined instead. After you edit `.mcdev-validations.js`, run "ESLint: Restart ESLint Server" once.
 
+## Why `eslint --fix` does not fix these findings {#why-eslint---fix-does-not-fix-these-findings}
+
+The plugin finds problems, but it never changes your files. That is on purpose:
+
+- **The item lives in Marketing Cloud.** The files under `retrieve/` are only a copy of it. If ESLint changed the copy, the check would turn green while the business unit still has the problem. The next `mcdev retrieve` would bring the old version back.
+- **ESLint cannot update Marketing Cloud.** It only reads and writes files on your computer. The problem is solved when the change is deployed, and that is mcdev's job.
+- **A changed file is not always enough.** If you edit a key in the file and deploy it, mcdev creates a second item instead of renaming the first one.
+- **Most fixes need a decision.** Only you know what a good key or the right folder is.
+
+### How to fix a finding
+
+1. Correct the item in Marketing Cloud and run `mcdev retrieve`, or correct the file and run `mcdev deploy`.
+2. To change a key, leave the file as it is and let mcdev rename the item, for example `mcdev deploy MyProject/DEV -m dataExtension:oldKey --changeKeyValue=newKey`. The key of an existing journey cannot be changed.
+3. Retrieve the item again and commit the files. The check is green because the problem is really gone.
+
+### What `--fix` does in mcdev
+
+mcdev has its own `--fix` option. It can do more, because it works with Marketing Cloud:
+
+- **Built-in rules** do not repair anything. mcdev skips the item, so it is not saved or not deployed.
+- **Your own rules** can have a `fix()` function that changes the item. With `mcdev deploy --fix` the corrected item goes to Marketing Cloud. With `mcdev retrieve --fix` only the file on your computer is corrected, and you still have to deploy it.
+
 ## How a rule is written
 
 `.mcdev-validations.js` exports one function. It is called once per item and returns your rules:
@@ -401,9 +423,9 @@ More ideas in this group:
 
 ## Good to know
 
-- The plugin reports. It does not change files, so a rule set to `fix` shows up as an error. Fixing stays with `mcdev retrieve --fix` and `mcdev deploy --fix`.
+- A rule set to `fix` shows up as an error, because the plugin [does not change files](#why-eslint---fix-does-not-fix-these-findings).
 - A rules file that cannot be loaded fails the check on every file, with the reason. A broken rule set never looks like a clean project.
-- mcdev itself hands code files to rules only during `retrieve`. The plugin always does, so code rules also cover `deploy/` if you lint that folder.
+- Your rules always get the code files of an item, also in `deploy/` if you lint that folder. Older mcdev versions only did that during `retrieve`.
 - The check works on the files in your repository. It needs no credentials and never contacts Marketing Cloud.
 
 ## Links
