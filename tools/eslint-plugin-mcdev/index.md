@@ -14,7 +14,7 @@ platforms:
 
 Every Marketing Cloud Engagement project has house rules. Keys end with the business unit's suffix. Sendable data extensions have a retention policy. Nobody references a content block by its ID. Most teams keep these rules in a wiki page and enforce them in code review, which means they are enforced when somebody remembers.
 
-[mcdev](/tools/mcdev/) can check such rules for you, and `eslint-plugin-mcdev` runs the same rules on every pull request. This page explains why that matters, how to set it up for GitHub, GitLab and Bitbucket, and what you can test for.
+[mcdev](/tools/mcdev/) can check such rules for you, and `eslint-plugin-mcdev` runs the same rules on every pull request. This page explains why that matters, how to set it up, and what you can test for.
 
 ## Why it exists
 
@@ -53,8 +53,11 @@ You need Node.js 22.12 or newer, ESLint 9 or newer and mcdev 9 or newer.
 **1. Install**
 
 ```bash
-npm install --save-dev eslint-plugin-mcdev eslint mcdev
+npm install --save-dev --save-exact mcdev@10.3.2
+npm install --save-dev eslint eslint-plugin-mcdev
 ```
+
+Replace `10.3.2` with the `version` from your `.mcdevrc.json`. The plugin uses the mcdev inside your project, not the one you installed globally. If the two versions differ, the check fails and shows the command that fixes it. Run the first command again after every `mcdev upgrade`.
 
 **2. Add it to your ESLint config**
 
@@ -109,90 +112,29 @@ Leave out `--max-warnings 0` if warnings should not block a merge.
 
 ## Run it on every pull request
 
-Two rules of thumb before the recipes:
+Your Git server runs `npx eslint .` for every pull request and blocks the merge if it finds an error. Set it up together with [`eslint-plugin-sfmc`](/tools/eslint-plugin-sfmc/), so that the same check also covers your AMPscript and SSJS code.
 
-- **Lint the whole `retrieve/` folder, not only the changed files.** A result depends on the item's code files, on `.mcdev-validations.js` and on `.mcdevrc.json` as well. A pull request that only changes an HTML file or the rules themselves would otherwise check nothing. A full run takes seconds, even with thousands of files.
-- **Do not use ESLint's `--cache`**, for the same reason.
+**Start here: [prepare the project](https://github.com/JoernBerkefeld/eslint-plugin-mcdev/blob/main/docs/ci/README.md).** Then follow the guide for the system that runs your checks:
 
-### GitHub Actions
+- **[GitHub](https://github.com/JoernBerkefeld/eslint-plugin-mcdev/blob/main/docs/ci/github.md)** (GitHub Actions)
+- **[GitLab](https://github.com/JoernBerkefeld/eslint-plugin-mcdev/blob/main/docs/ci/gitlab.md)** (GitLab CI/CD)
+- **[Bitbucket](https://github.com/JoernBerkefeld/eslint-plugin-mcdev/blob/main/docs/ci/bitbucket.md)** (Bitbucket Pipelines)
+- **[Jenkins and others](https://github.com/JoernBerkefeld/eslint-plugin-mcdev/blob/main/docs/ci/jenkins.md)** (Jenkins, Azure Pipelines and more, for code on any Git server)
 
-Save as `.github/workflows/mcdev-validation.yml`:
+Anyone who can push can add the files. To make the check block a merge, you need:
 
-```yaml
-name: mcdev validation
-on:
-  pull_request:
-jobs:
-  validate:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npx eslint "retrieve/**/*-meta.json" --max-warnings 0
-```
+- **GitHub:** an admin of the repository, and a paid plan if the repository is private.
+- **GitLab:** a Maintainer of the project.
+- **Bitbucket:** an admin of the repository and the Premium plan. Without Premium it only warns.
+- **Jenkins and others:** the same as for your Git server, plus help from the team that runs the system.
 
-- Findings show up as annotations on the pull request.
-- To block the merge, make the `validate` job a required status check in the branch protection rule.
+Each guide has the file to copy, every step in the settings, a way to test the check, and help if something does not work. Most also have a ready message for your administrator.
 
-### GitLab CI
+Three things to know before you start:
 
-Install the formatter that writes GitLab's Code Quality format:
-
-```bash
-npm install --save-dev eslint-formatter-gitlab
-```
-
-Add to `.gitlab-ci.yml`:
-
-```yaml
-mcdev-validation:
-  image: node:24
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
-  script:
-    - npm ci
-    - npx eslint "retrieve/**/*-meta.json" --max-warnings 0 --format gitlab
-  artifacts:
-    when: always
-    reports:
-      codequality: gl-codequality.json
-```
-
-- The merge request widget lists the findings the merge request adds. The job log lists all of them.
-- The job also runs on the default branch, because GitLab compares both reports.
-- To block the merge, switch on "Pipelines must succeed" in the merge request settings.
-
-### Bitbucket Pipelines
-
-Install the JUnit formatter, which Bitbucket reads on its own:
-
-```bash
-npm install --save-dev eslint-formatter-junit
-```
-
-Add to `bitbucket-pipelines.yml`:
-
-```yaml
-image: node:24
-pipelines:
-  pull-requests:
-    '**':
-      - step:
-          name: mcdev validation
-          script:
-            - npm ci
-            - npx eslint "retrieve/**/*-meta.json" --max-warnings 0 --format junit --output-file test-results/eslint.xml
-```
-
-- Findings appear in the Tests tab of the pipeline.
-- To block the merge, add a merge check that requires a passing build.
+- **Only rules set to `error` or `fix` block a merge.** New mcdev projects have all rules on `warn`.
+- **Old findings do not have to stop you.** `npx eslint . --suppress-all` parks the existing errors, so only new ones fail the check.
+- **Check the whole project, not only the changed files, and do not use ESLint's `--cache`.** A result also depends on the item's code files, on `.mcdev-validations.js` and on `.mcdevrc.json`.
 
 ## In the editor
 
@@ -204,7 +146,7 @@ Install the standard ESLint extension for VS Code and let it check JSON files. I
 }
 ```
 
-Open any `*-meta.json` under `retrieve/` and failed rules are underlined at the item's key. After you edit `.mcdev-validations.js`, run "ESLint: Restart ESLint Server" once.
+Open any `*-meta.json` under `retrieve/` and the attribute that made a rule fail is underlined, for example `"entryMode": "NotSet"`. If it cannot be found, the item's key is underlined instead. After you edit `.mcdev-validations.js`, run "ESLint: Restart ESLint Server" once.
 
 ## How a rule is written
 

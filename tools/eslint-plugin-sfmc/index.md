@@ -17,6 +17,18 @@ Policy engine for SFMC code: unknown APIs, arity, Platform.Load order, ES3 limit
 
 Pair with the Language Service and [prettier-plugin-sfmc](/tools/prettier-plugin-sfmc/). See the [toolchain article](/tools/language-service-eslint-prettier/).
 
+## Run it on every pull request
+
+Your Git server can run `npx eslint .` for every pull request and block the merge if it finds an error. These step-by-step guides also cover the access rights you need:
+
+- **[Start here: prepare the project](https://github.com/JoernBerkefeld/eslint-plugin-mcdev/blob/main/docs/ci/README.md)**
+- [GitHub](https://github.com/JoernBerkefeld/eslint-plugin-mcdev/blob/main/docs/ci/github.md)
+- [GitLab](https://github.com/JoernBerkefeld/eslint-plugin-mcdev/blob/main/docs/ci/gitlab.md)
+- [Bitbucket](https://github.com/JoernBerkefeld/eslint-plugin-mcdev/blob/main/docs/ci/bitbucket.md)
+- [Jenkins, Azure Pipelines and others](https://github.com/JoernBerkefeld/eslint-plugin-mcdev/blob/main/docs/ci/jenkins.md)
+
+The guides set up this plugin together with [eslint-plugin-mcdev](/tools/eslint-plugin-mcdev/), which checks the metadata of [mcdev](/tools/mcdev/) projects. If you do not use mcdev, prepare the project with [this short section](https://github.com/JoernBerkefeld/eslint-plugin-mcdev/blob/main/docs/ci/README.md#only-ampscript-and-ssjs-without-mcdev) instead. For Marketing Cloud Next, use the `*-next` configs there.
+
 ## Links
 
 - [npm](https://www.npmjs.com/package/eslint-plugin-sfmc)
