@@ -14,6 +14,9 @@ layout: default
       </nav>
     {% endif %}
 
+    {% if page.logo %}
+      <img class="page-logo" src="{{ page.logo | relative_url }}" alt="" width="72" height="72">
+    {% endif %}
     <h1 class="page-title">{{ page.title }}</h1>
 
     {% if page.description %}

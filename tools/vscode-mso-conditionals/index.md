@@ -5,6 +5,7 @@ description: "Hover translations and snippets for Outlook MSO conditional commen
 parent: Tools
 parent_url: /tools/
 permalink: /tools/vscode-mso-conditionals/
+logo: /assets/images/logos/mso-conditionals.svg
 platforms:
   - engagement
   - next

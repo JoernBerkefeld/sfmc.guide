@@ -5,6 +5,7 @@ description: "Run your own mcdev validation rules on every pull request in GitHu
 parent: Tools
 parent_url: /tools/
 permalink: /tools/eslint-plugin-mcdev/
+logo: /assets/images/logos/eslint-plugin-mcdev.svg
 platforms:
   - engagement
 ---

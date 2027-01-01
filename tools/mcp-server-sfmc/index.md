@@ -5,10 +5,13 @@ description: "How the MCP Server for SFMC keeps an AI assistant from guessing wh
 parent: Tools
 parent_url: /tools/
 permalink: /tools/mcp-server-sfmc/
+logo: /assets/images/logos/mcp-server-sfmc.svg
 platforms:
   - engagement
   - next
 ---
+
+{% include video.html id="V54HeK2t0sQ" poster="mcp-server-sfmc-intro" title="MCP Server for SFMC: your AI writes better Marketing Cloud code" length="0:39" more_id="DhmZXe0q12w" more_length="3:14" %}
 
 An AI assistant writes JavaScript well. It writes Marketing Cloud code badly, because it fills gaps with what works in a browser. `mcp-server-sfmc` gives the assistant a place to look things up instead:
 

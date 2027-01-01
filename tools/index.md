@@ -39,7 +39,7 @@ Architect-oriented catalog of tooling. Every entry shows whether it targets **En
   <div class="tool-card-desc">CLI to retrieve, deploy, and version Marketing Cloud Engagement metadata as code across business units.</div>
 </a>
 <a class="tool-card" href="/tools/eslint-plugin-mcdev/">
-  <div class="tool-card-title">eslint-plugin-mcdev</div>
+  <div class="tool-card-title"><img class="tool-logo" src="/assets/images/logos/eslint-plugin-mcdev.svg" alt="" width="28" height="28">eslint-plugin-mcdev</div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
   </div>
@@ -120,7 +120,7 @@ Architect-oriented catalog of tooling. Every entry shows whether it targets **En
   <div class="tool-card-desc">Chrome extension with quiet fixes inside Marketing Cloud's own screens — a calendar of all automations, several automations or users changed at once, dates in your own time zone, settings and business rules of all business units side by side, the Audit Trail on screen, search records on any field, delete in Mobile Studio, links to send to a coworker, and help with AMPscript, SSJS and Handlebars in its code editors.</div>
 </a>
 <a class="tool-card" href="/tools/mcp-server-sfmc/">
-  <div class="tool-card-title">MCP Server for SFMC</div>
+  <div class="tool-card-title"><img class="tool-logo" src="/assets/images/logos/mcp-server-sfmc.svg" alt="" width="28" height="28">MCP Server for SFMC</div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
     <span class="platform-badge platform-badge--next">Next</span>
@@ -136,7 +136,7 @@ Architect-oriented catalog of tooling. Every entry shows whether it targets **En
   <div class="tool-card-desc">Turns a SQL query into SSJS, AMPscript or Handlebars lookup code, and lookup code back into SQL, in your browser.</div>
 </a>
 <a class="tool-card" href="/tools/vscode-mso-conditionals/">
-  <div class="tool-card-title">MSO Conditionals (VS Code)</div>
+  <div class="tool-card-title"><img class="tool-logo" src="/assets/images/logos/mso-conditionals.svg" alt="" width="28" height="28">MSO Conditionals (VS Code)</div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
     <span class="platform-badge platform-badge--next">Next</span>

@@ -78,6 +78,12 @@ img {
   border-bottom: 1px solid $border-muted;
 }
 
+// the logo of a tool, above its name
+.page-logo {
+  display: block;
+  margin-bottom: $space-4;
+}
+
 .page-title {
   font-size: $text-3xl;
   font-weight: 700;

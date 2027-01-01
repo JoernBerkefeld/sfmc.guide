@@ -468,6 +468,12 @@
     color: $text-primary;
   }
 
+  .tool-logo {
+    display: inline-block;
+    margin-right: $space-2;
+    vertical-align: middle;
+  }
+
   .tool-card-desc {
     font-size: $text-sm;
     color: $text-secondary;
