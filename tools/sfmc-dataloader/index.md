@@ -5,6 +5,7 @@ description: "Export and import Data Extension rows: desktop app, VS Code extens
 parent: Tools
 parent_url: /tools/
 permalink: /tools/sfmc-dataloader/
+logo: /assets/images/logos/data-loader.svg
 redirect_from:
   - /tools/sfmc-dataloader-app/
   - /tools/vscode-sfmc-dataloader/

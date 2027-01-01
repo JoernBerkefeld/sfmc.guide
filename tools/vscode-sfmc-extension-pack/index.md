@@ -5,6 +5,7 @@ description: "Essential SFMC VS Code extensions bundled for a ready-to-go setup.
 parent: Tools
 parent_url: /tools/
 permalink: /tools/vscode-sfmc-extension-pack/
+logo: /assets/images/logos/sfmc-extension-pack.png
 platforms:
   - engagement
   - next

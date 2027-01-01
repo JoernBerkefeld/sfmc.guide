@@ -18,21 +18,21 @@ Architect-oriented catalog of tooling. Every entry shows whether it targets **En
 
 <div class="tool-grid">
 <a class="tool-card" href="/tools/vscode-sfmc-devtools/">
-  <div class="tool-card-title">SFMC DevTools for VS Code</div>
+  <div class="tool-card-title"><img class="tool-logo" src="/assets/images/logos/mcdev.png" alt="" width="28" height="28">SFMC DevTools for VS Code</div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
   </div>
   <div class="tool-card-desc">Graphical VS Code interface for mcdev — retrieve and deploy without living in the terminal.</div>
 </a>
 <a class="tool-card" href="/tools/mcdev-pipeline-builder/">
-  <div class="tool-card-title">SFMC DevTools Pipeline Builder</div>
+  <div class="tool-card-title"><img class="tool-logo" src="/assets/images/logos/pipeline-builder.svg" alt="" width="28" height="28">SFMC DevTools Pipeline Builder</div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
   </div>
   <div class="tool-card-desc">Client-side wizard that turns your <code>.mcdevrc.json</code> into a git-based mcdev deployment pipeline plus a matching <code>.mcdev-validations.js</code>. For SFMC DevTools / mcdev only; requires mcdev &ge; v8.3.0.</div>
 </a>
 <a class="tool-card" href="/tools/mcdev/">
-  <div class="tool-card-title">SFMC DevTools (mcdev) <span class="platform-badge platform-badge--cli">CLI</span></div>
+  <div class="tool-card-title"><img class="tool-logo" src="/assets/images/logos/mcdev.png" alt="" width="28" height="28">SFMC DevTools (mcdev) <span class="platform-badge platform-badge--cli">CLI</span></div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
   </div>
@@ -85,21 +85,21 @@ Architect-oriented catalog of tooling. Every entry shows whether it targets **En
 
 <div class="tool-grid">
 <a class="tool-card" href="/tools/sfmc-dataloader/#vscode">
-  <div class="tool-card-title">SFMC Data Loader for VS Code</div>
+  <div class="tool-card-title"><img class="tool-logo" src="/assets/images/logos/data-loader.svg" alt="" width="28" height="28">SFMC Data Loader for VS Code</div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
   </div>
   <div class="tool-card-desc">Load and export Data Extension records from the VS Code editor.</div>
 </a>
 <a class="tool-card" href="/tools/sfmc-dataloader/#desktop-app">
-  <div class="tool-card-title">SFMC Data Loader App</div>
+  <div class="tool-card-title"><img class="tool-logo" src="/assets/images/logos/data-loader.svg" alt="" width="28" height="28">SFMC Data Loader App</div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
   </div>
   <div class="tool-card-desc">Cross-platform desktop app for bulk Data Extension imports and exports.</div>
 </a>
 <a class="tool-card" href="/tools/sfmc-dataloader/#cli">
-  <div class="tool-card-title">sfmc-dataloader <span class="platform-badge platform-badge--cli">CLI</span></div>
+  <div class="tool-card-title"><img class="tool-logo" src="/assets/images/logos/data-loader.svg" alt="" width="28" height="28">sfmc-dataloader <span class="platform-badge platform-badge--cli">CLI</span></div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
   </div>
@@ -111,7 +111,7 @@ Architect-oriented catalog of tooling. Every entry shows whether it targets **En
 
 <div class="tool-grid">
 <a class="tool-card" href="/tools/vscode-sfmc-language/">
-  <div class="tool-card-title">SFMC Language Service</div>
+  <div class="tool-card-title"><img class="tool-logo" src="/assets/images/logos/language-service.svg" alt="" width="28" height="28">SFMC Language Service</div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
     <span class="platform-badge platform-badge--next">Next</span>
@@ -119,7 +119,7 @@ Architect-oriented catalog of tooling. Every entry shows whether it targets **En
   <div class="tool-card-desc">VS Code / Cursor extension for AMPscript, SSJS, Handlebars, and SFMC HTML — completions, hover, diagnostics, formatting, snippets.</div>
 </a>
 <a class="tool-card" href="/tools/chrome-sfmc-ux-tools/">
-  <div class="tool-card-title">SFMC UX Tools (Chrome)</div>
+  <div class="tool-card-title"><img class="tool-logo" src="/assets/images/logos/sfmc-ux-tools.svg" alt="" width="28" height="28">SFMC UX Tools (Chrome)</div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
     <span class="platform-badge platform-badge--next">Next</span>
@@ -193,7 +193,7 @@ Architect-oriented catalog of tooling. Every entry shows whether it targets **En
 
 <div class="tool-grid">
 <a class="tool-card" href="/tools/vscode-sfmc-extension-pack/">
-  <div class="tool-card-title">SFMC Extension Pack</div>
+  <div class="tool-card-title"><img class="tool-logo" src="/assets/images/logos/sfmc-extension-pack.png" alt="" width="28" height="28">SFMC Extension Pack</div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
     <span class="platform-badge platform-badge--next">Next</span>
@@ -202,7 +202,7 @@ Architect-oriented catalog of tooling. Every entry shows whether it targets **En
 
 </a>
 <a class="tool-card" href="/tools/vscode-sfmc-extension-pack-expanded/">
-  <div class="tool-card-title">SFMC Extension Pack (Expanded)</div>
+  <div class="tool-card-title"><img class="tool-logo" src="/assets/images/logos/sfmc-extension-pack-expanded.png" alt="" width="28" height="28">SFMC Extension Pack (Expanded)</div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
     <span class="platform-badge platform-badge--next">Next</span>

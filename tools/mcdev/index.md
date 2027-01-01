@@ -5,6 +5,7 @@ description: "CLI to retrieve, deploy, and version Marketing Cloud Engagement me
 parent: Tools
 parent_url: /tools/
 permalink: /tools/mcdev/
+logo: /assets/images/logos/mcdev.png
 platforms:
   - engagement
 ---

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="SFMC Data Loader">
+  <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="128" height="128">
+    <path fill="#FFF" d="M0 0H128V128H0Z"/>
+    <path stroke="#000" stroke-width="14" stroke-linejoin="round" d="M36 121V84H26L44 63L62 84H52V121ZM76 66V102H66L84 123L102 102H92V66ZM44 66H84V90H44Z"/>
+  </mask>
+  <g mask="url(#gap)"><path transform="translate(5 3) scale(1.18)" fill="#00A1E0" d="M8.3 27.13A19.45 19.45 0 0 1 41.62 7.61A17.54 17.54 0 0 1 69.68 11.23A21.74 21.74 0 1 1 74.17 52.54A15.78 15.78 0 0 1 53.54 58.99A17.92 17.92 0 0 1 20.19 58.24A16.89 16.89 0 0 1 8.3 27.13Z"/></g>
+  <path fill="#F08A00" stroke="#F08A00" stroke-width="4" stroke-linejoin="round" d="M36 121V84H26L44 63L62 84H52V121ZM76 66V102H66L84 123L102 102H92V66Z"/>
+</svg>

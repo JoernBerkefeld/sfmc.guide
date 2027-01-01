@@ -5,6 +5,7 @@ description: "Chrome extension with quiet fixes inside Marketing Cloud's own scr
 parent: Tools
 parent_url: /tools/
 permalink: /tools/chrome-sfmc-ux-tools/
+logo: /assets/images/logos/sfmc-ux-tools.svg
 platforms:
   - engagement
   - next

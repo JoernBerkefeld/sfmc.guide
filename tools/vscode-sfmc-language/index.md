@@ -5,6 +5,7 @@ description: "VS Code / Cursor extension for AMPscript, SSJS, Handlebars, and SF
 parent: Tools
 parent_url: /tools/
 permalink: /tools/vscode-sfmc-language/
+logo: /assets/images/logos/language-service.svg
 platforms:
   - engagement
   - next

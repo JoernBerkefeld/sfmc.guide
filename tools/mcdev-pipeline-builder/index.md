@@ -5,6 +5,7 @@ description: "Client-side wizard that turns your .mcdevrc.json into a git-based 
 parent: Tools
 parent_url: /tools/
 permalink: /tools/mcdev-pipeline-builder/
+logo: /assets/images/logos/pipeline-builder.svg
 platforms:
   - engagement
 ---

@@ -5,6 +5,7 @@ description: "Full SFMC toolset plus complementary editor tooling for power user
 parent: Tools
 parent_url: /tools/
 permalink: /tools/vscode-sfmc-extension-pack-expanded/
+logo: /assets/images/logos/sfmc-extension-pack-expanded.png
 platforms:
   - engagement
   - next

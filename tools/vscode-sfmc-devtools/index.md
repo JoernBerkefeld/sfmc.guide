@@ -5,6 +5,7 @@ description: "Graphical VS Code interface for mcdev — retrieve and deploy with
 parent: Tools
 parent_url: /tools/
 permalink: /tools/vscode-sfmc-devtools/
+logo: /assets/images/logos/mcdev.png
 platforms:
   - engagement
 ---
