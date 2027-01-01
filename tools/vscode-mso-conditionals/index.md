@@ -11,6 +11,8 @@ platforms:
   - next
 ---
 
+{% include video.html id="YI4Pvj_IZFo" poster="mso-conditionals-intro" title="MSO Conditional Comments for VS Code: which Outlook reads this?" length="0:43" %}
+
 Lightweight editor aid for reading and writing `<!--[if mso]>` style conditionals.
 
 ## Links

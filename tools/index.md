@@ -45,6 +45,13 @@ Architect-oriented catalog of tooling. Every entry shows whether it targets **En
   </div>
   <div class="tool-card-desc">Runs your own mcdev validation rules as a pull request check in GitHub, GitLab or Bitbucket, and in the editor.</div>
 </a>
+<a class="tool-card" href="/tools/mcp-server-mcdev/">
+  <div class="tool-card-title"><img class="tool-logo" src="/assets/images/logos/mcp-server-mcdev.svg" alt="" width="28" height="28">MCP Server for mcdev</div>
+  <div class="platform-badges">
+    <span class="platform-badge platform-badge--engagement">Engagement</span>
+  </div>
+  <div class="tool-card-desc">Lets AI assistants run mcdev for you, check your mcdev config, and search the mcdev documentation.</div>
+</a>
 </div>
 
 ## Marketing Cloud Next
@@ -127,6 +134,14 @@ Architect-oriented catalog of tooling. Every entry shows whether it targets **En
   </div>
   <div class="tool-card-desc">Model Context Protocol server that gives AI assistants accurate AMPscript, SSJS, and Handlebars knowledge.</div>
 </a>
+<a class="tool-card" href="/tools/sfmc-language-lsp/">
+  <div class="tool-card-title">sfmc-language-lsp</div>
+  <div class="platform-badges">
+    <span class="platform-badge platform-badge--engagement">Engagement</span>
+    <span class="platform-badge platform-badge--next">Next</span>
+  </div>
+  <div class="tool-card-desc">The language server behind the SFMC Language Service, for developers who want the same AMPscript, SSJS and Handlebars support in another editor.</div>
+</a>
 <a class="tool-card" href="/tools/sql-converter/">
   <div class="tool-card-title">SQL Converter</div>
   <div class="platform-badges">
@@ -149,15 +164,23 @@ Architect-oriented catalog of tooling. Every entry shows whether it targets **En
 
 <div class="tool-grid">
 <a class="tool-card" href="/tools/eslint-plugin-sfmc/">
-  <div class="tool-card-title">eslint-plugin-sfmc</div>
+  <div class="tool-card-title"><img class="tool-logo" src="/assets/images/logos/eslint-plugin-sfmc.svg" alt="" width="28" height="28">eslint-plugin-sfmc</div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
     <span class="platform-badge platform-badge--next">Next</span>
   </div>
   <div class="tool-card-desc">ESLint rules for AMPscript, SSJS, and Handlebars — shared team policy for editor and CI, including Next configs.</div>
 </a>
+<a class="tool-card" href="/tools/eslint-plugin-mso-email/">
+  <div class="tool-card-title">eslint-plugin-mso-email</div>
+  <div class="platform-badges">
+    <span class="platform-badge platform-badge--engagement">Engagement</span>
+    <span class="platform-badge platform-badge--next">Next</span>
+  </div>
+  <div class="tool-card-desc">ESLint rules for Outlook (MSO) conditional comments, VML and layout tables in HTML email.</div>
+</a>
 <a class="tool-card" href="/tools/prettier-plugin-sfmc/">
-  <div class="tool-card-title">prettier-plugin-sfmc</div>
+  <div class="tool-card-title"><img class="tool-logo" src="/assets/images/logos/prettier-plugin-sfmc.svg" alt="" width="28" height="28">prettier-plugin-sfmc</div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
     <span class="platform-badge platform-badge--next">Next</span>

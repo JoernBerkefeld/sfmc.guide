@@ -2184,6 +2184,13 @@
     "description": "Read Sales Cloud objects and marketing objects in Marketing Cloud Next emails with Handlebars query, queryFirst or AMPscript; SQL cheat sheet, and the bound data graph."
   },
   {
+    "name": "Running mcdev with an AI Assistant: MCP Server for mcdev",
+    "url": "/tools/mcp-server-mcdev/",
+    "section": "Tools",
+    "type": "page",
+    "description": "How the MCP Server for mcdev lets an AI assistant retrieve, build and deploy Marketing Cloud Engagement metadata, check your mcdev config and search the mcdev documentation."
+  },
+  {
     "name": "Segment members",
     "url": "/next/data-cloud-devops/segment-members/",
     "section": "Data Cloud DevOps",

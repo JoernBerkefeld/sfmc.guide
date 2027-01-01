@@ -9,9 +9,13 @@ const root = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 const pages = {
+  'tools/eslint-plugin-sfmc/index.md': 1,
+  'tools/prettier-plugin-sfmc/index.md': 1,
+  'tools/vscode-mso-conditionals/index.md': 1,
   'tools/vscode-sfmc-language/index.md': 1,
   'tools/vscode-sfmc-devtools/index.md': 1,
   'tools/mcdev-pipeline-builder/index.md': 1,
+  'tools/mcp-server-mcdev/index.md': 1,
   'tools/mcp-server-sfmc/index.md': 1,
   'tools/sfmc-dataloader/index.md': 2,
 };
@@ -21,9 +25,9 @@ for (const [page, count] of Object.entries(pages)) {
     const includes = read(page).match(/{% include video\.html [^%]*%}/g) || [];
     assert.equal(includes.length, count);
     for (const include of includes) {
-      for (const name of ['id', 'more_id']) {
-        assert.match(include, new RegExp(` ${name}="[\\w-]{11}"`));
-      }
+      assert.match(include, / id="[\w-]{11}"/);
+      // a tool may have no longer video yet, but never half of its data
+      assert.equal(/ more_id="[\w-]{11}"/.test(include), include.includes(' more_length="'));
       assert.match(include, / title="[^"]+"/);
       const poster = / poster="([^"]+)"/.exec(include)[1];
       assert.ok(fs.existsSync(path.join(root, 'assets/images/videos', `${poster}.jpg`)));
