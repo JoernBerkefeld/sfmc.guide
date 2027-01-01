@@ -15,7 +15,7 @@ test_scripts: complete
 differs_from_docs: false
 mcn: same
 mcn_tested: 2026-11-26
-mcn_note: "In Next, Lookup reads a marketing object instead of a data extension. Tested on marketing objects: key and other fields, no match (empty string), two column/value pairs (AND) and several matches (one value) behave as in Engagement; number fields print with one decimal."
+mcn_note: "In Next, Lookup reads a marketing object instead of a data extension. Tested on marketing objects: key and other fields, no match (prints nothing), two column/value pairs (AND) and several matches (one value) behave as in Engagement; number fields print with one decimal."
 ---
 
 {% include verification-status.html %}
@@ -60,13 +60,33 @@ Returns `A3` — the second Alice row — not the first Alice row whose Score is
 
 **`string`** — the value of `returnColumn` from the first row that matches every column/value pair.
 
-A no-match returns an empty string, not a null or an error: `Lookup("AMP_VERIFY_SCRATCH", "FirstName", "Id", "NOPE")` rendered nothing. There is no sentinel to test for — branch on `Empty()` or `RowCount(LookupRows(...))` when you need to distinguish absence.
+When no row matches, you get a value that prints as nothing but is **not** an empty string. Test it with `Empty()`:
+
+```ampscript
+%%[
+  VAR @name
+  SET @name = Lookup("AMP_VERIFY_SCRATCH", "FirstName", "Id", "NOPE")
+  IF Empty(@name) THEN
+    SET @name = "friend"
+  ENDIF
+]%%
+Hello %%=v(@name)=%%
+```
 
 ## Behaviour
 
 **Returns a scalar from the first matching row.** When several rows match, only the first row's `returnColumn` is returned; use [`LookupRows`](/engagement/ampscript/functions/lookuprows/) to read them all.
 
-**A no-match returns an empty string.** No error is raised and the page does not abort — the call simply yields nothing.
+**A no-match is not equal to an empty string.** No error is raised and nothing is printed, but `@value == ""` is false. Tested on a CloudPage on 2026-12-13, with an empty text field for comparison:
+
+| Test | No row | Empty field |
+|---|---|---|
+| `Empty(@value)` | true | true |
+| `@value == ""` | **false** | true |
+| `IsNull(@value)` | false | false |
+| `Length(@value)` | 0 | 0 |
+
+`Empty()` is true in both cases. To find out whether a row exists at all, use `RowCount(LookupRows(...))`.
 
 **Search criteria are variadic name/value pairs.** Arguments after `returnColumn` are read as `column, value, column, value, …`; every pair must match for a row to qualify. Numeric criteria (`"Score", 30`) are accepted as numbers.
 

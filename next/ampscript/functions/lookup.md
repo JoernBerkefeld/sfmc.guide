@@ -55,7 +55,7 @@ Against a test marketing object `zzprobecoupons__mo` with the key field `CouponC
 
 **Next accepts the syntax.** An email with `Lookup("ProbeDE", "F", "K", "v")` inside an `IF 1 == 2` branch saved and published, and the rest of the email rendered.
 
-**Lookups on a marketing object behave as in Engagement.** Reading `IsClaimed__c` by the key field returned `false`. Tested on 2026-11-26 with a second marketing object (number key `CouponNo__c`): a number key accepts the value as a string or a number, a filter on a field other than the key works, no match returns an empty string, two column/value pairs combine with AND, and a filter that matches two records returns the value of one of them (`8.0`).
+**Lookups on a marketing object behave as in Engagement.** Reading `IsClaimed__c` by the key field returned `false`. Tested on 2026-11-26 with a second marketing object (number key `CouponNo__c`): a number key accepts the value as a string or a number, a filter on a field other than the key works, no match prints nothing, two column/value pairs combine with AND, and a filter that matches two records returns the value of one of them (`8.0`).
 
 {% include test-script.html bundle="next-ampscript-functions--lookup" chapter="behaviour" lang="ampscript" label="Show Next test script" %}
 
