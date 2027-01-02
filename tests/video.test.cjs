@@ -9,6 +9,7 @@ const root = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
 const pages = {
+  'tools/chrome-sfmc-ux-tools/index.md': 1,
   'tools/eslint-plugin-mcdev/index.md': 1,
   'tools/eslint-plugin-sfmc/index.md': 1,
   'tools/prettier-plugin-sfmc/index.md': 1,

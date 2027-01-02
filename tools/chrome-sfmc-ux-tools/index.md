@@ -9,9 +9,9 @@ logo: /assets/images/logos/sfmc-ux-tools.svg
 platforms:
   - engagement
   - next
-post_image: /assets/images/chrome-sfmc-ux-tools.jpg
-post_image_alt: "A fox in white and blue armour and a Santa hat stands above snowy clouds with open arms; around it float speech bubbles that say hello in English, German, Spanish, French, Italian, Japanese and Portuguese, and a glass panel with red and green bells, with the Salesforce Marketing Cloud and Chrome Web Store logos and the words SFMC UX Tools 5.0"
 ---
+
+{% include video.html id="LCsn408UYbo" poster="ux-tools-intro" title="SFMC UX Tools: fills the gaps in Marketing Cloud" length="0:50" %}
 
 Install it and Marketing Cloud's own screens do what you always expected them to do. Nothing to set up, nothing to log in to.
 
