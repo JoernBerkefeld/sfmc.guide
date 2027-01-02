@@ -5,6 +5,7 @@ description: "Turn a SQL query into SSJS, AMPscript or Handlebars lookup code fo
 parent: Tools
 parent_url: /tools/
 permalink: /tools/sql-converter/
+logo: /assets/images/logos/sql-converter.svg
 platforms:
   - engagement
   - next
@@ -14,7 +15,7 @@ platforms:
 <div class="sqlc" id="sqlc-app">
 <div class="sqlc-toolbar">
   <span class="sqlc-title">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>
+    <img src="/assets/images/logos/sql-converter.svg" alt="" width="24" height="24">
     SQL Converter
   </span>
   <span class="sqlc-seg" role="group" aria-label="Platform" id="sqlc-platform">

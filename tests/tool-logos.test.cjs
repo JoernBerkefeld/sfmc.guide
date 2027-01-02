@@ -18,6 +18,7 @@ for (const page of [
   'mcp-server-sfmc',
   'prettier-plugin-sfmc',
   'sfmc-dataloader',
+  'sql-converter',
   'vscode-mso-conditionals',
   'vscode-sfmc-devtools',
   'vscode-sfmc-extension-pack',

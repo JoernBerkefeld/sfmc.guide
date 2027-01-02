@@ -143,7 +143,7 @@ Architect-oriented catalog of tooling. Every entry shows whether it targets **En
   <div class="tool-card-desc">The language server behind the SFMC Language Service, for developers who want the same AMPscript, SSJS and Handlebars support in another editor.</div>
 </a>
 <a class="tool-card" href="/tools/sql-converter/">
-  <div class="tool-card-title">SQL Converter</div>
+  <div class="tool-card-title"><img class="tool-logo" src="/assets/images/logos/sql-converter.svg" alt="" width="28" height="28">SQL Converter</div>
   <div class="platform-badges">
     <span class="platform-badge platform-badge--engagement">Engagement</span>
     <span class="platform-badge platform-badge--next">Next</span>
